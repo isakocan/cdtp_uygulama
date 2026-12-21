@@ -104,6 +104,7 @@
     isCanvas: null,
     isCtx: null,
     sonArucoMs: 0,
+    sonVideoZaman: -1,
     rafId: null,
     sonFrameMs: 0,
 
@@ -572,7 +573,7 @@
     const sx = (vw - sw) / 2;
     const sy = (vh - sh) / 2;
 
-    const w = 512;
+    const w = 640;
     const h = Math.round(cvH * (w / cvW));
     const scale = w / cvW;
     if (durum.isCanvas.width !== w || durum.isCanvas.height !== h) {
@@ -1701,18 +1702,16 @@
 
     if (durum.kaynak === 'sim') {
       simGuncelle(dt);
-    } else if (durum.kaynak === 'kamera' && simdi - durum.sonArucoMs > 120) {
-      durum.sonArucoMs = simdi;
-      const v = el('videoKaynak');
-      if (v.readyState >= 2) {
-        arucoAlgila(v, el('sahne').width, el('sahne').height);
-      }
-      if (durum.testAktif) {
-        durum.testSureS = (Date.now() - durum.testBaslangicMs) / 1000;
-      }
-      metrikleriGuncelle(dt);
-      sahneCiz();
     } else if (durum.kaynak === 'kamera') {
+      const v = el('videoKaynak');
+      if (v.readyState >= 2 && v.currentTime !== durum.sonVideoZaman) {
+        durum.sonVideoZaman = v.currentTime;
+        arucoAlgila(v, el('sahne').width, el('sahne').height);
+        if (durum.testAktif) {
+          durum.testSureS = (Date.now() - durum.testBaslangicMs) / 1000;
+        }
+        metrikleriGuncelle(dt);
+      }
       sahneCiz();
     }
 
