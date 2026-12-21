@@ -587,27 +587,53 @@
       const kenar1 = Math.hypot(k[1].x - k[0].x, k[1].y - k[0].y) * ters;
       const kenar2 = Math.hypot(k[2].x - k[1].x, k[2].y - k[1].y) * ters;
       const pxBoyut = (kenar1 + kenar2) / 2;
-      const bilgi = { x: cx, y: cy, aci, pxBoyut, koseler: k.map((p) => ({ x: p.x * ters, y: p.y * ters })) };
+      // Yaklasik x, y, z (metre) — telefon kamerasi ~64 derece yatay gorus acisi
+      const gercekM = (m.id === ID_KUTU ? 35 : durum.etiketMm) / 1000;
+      const odakPx = cvW * 0.80;
+      const zM = pxBoyut > 4 ? (odakPx * gercekM) / pxBoyut : 0;
+      const xM = zM > 0 ? ((cx - cvW / 2) * zM) / odakPx : 0;
+      const yM = zM > 0 ? ((cvH / 2 - cy) * zM) / odakPx : 0;
+      const bilgi = {
+        id: m.id,
+        x: cx,
+        y: cy,
+        aci,
+        pxBoyut,
+        xM,
+        yM,
+        zM,
+        koseler: k.map((p) => ({ x: p.x * ters, y: p.y * ters })),
+      };
       if (m.id === ID_ROBOT) robot = bilgi;
       else if (m.id === ID_KUTU) kutu = bilgi;
       else if (m.id === ID_ISTASYON) istasyon = bilgi;
     });
 
     if (robot) {
-      durum.robot = robot;
+      durum.robot = { ...robot, sonMs: Date.now() };
       if (!durum.pikselBasinaMetre && robot.pxBoyut > 12) {
         durum.pikselBasinaMetre = (durum.etiketMm / 1000) / robot.pxBoyut;
         el('ayarDurum').textContent = `Otomatik (${durum.etiketMm} mm etiket)`;
       }
+    } else if (durum.robot && durum.robot.sonMs && Date.now() - durum.robot.sonMs > 450) {
+      durum.robot = null;
     }
     if (kutu) {
-      durum.kutu = kutu;
+      durum.kutu = { ...kutu, sonMs: Date.now() };
       durum.kutuKayipSayaci = 0;
-    } else if (durum.testAktif && (durum.gorev === 'butun') && durum.kutu) {
-      durum.kutuKayipSayaci++;
-      if (durum.kutuKayipSayaci > 15) durum.kutuDustu = true;
+    } else {
+      if (durum.kutu && durum.kutu.sonMs && Date.now() - durum.kutu.sonMs > 450) {
+        durum.kutu = null;
+      }
+      if (durum.testAktif && (durum.gorev === 'butun')) {
+        durum.kutuKayipSayaci++;
+        if (durum.kutuKayipSayaci > 15) durum.kutuDustu = true;
+      }
     }
-    if (istasyon) durum.istasyon = istasyon;
+    if (istasyon) durum.istasyon = { ...istasyon, sonMs: Date.now() };
+    else if (durum.istasyon && durum.istasyon.sonMs && Date.now() - durum.istasyon.sonMs > 450) {
+      durum.istasyon = null;
+    }
 
     if (durum.ledNokta) {
       const lx = Math.max(8, Math.min(w - 9, Math.round(durum.ledNokta.x * scale)));
@@ -1354,17 +1380,56 @@
       ctx.fill();
     }
 
-    // Robot & Kutu HUD çerçeveleri
-    if (durum.robot) {
-      const r = durum.robot;
+    // Gerçek ArUco çerçeveleri + ID + x, y, z koordinatları
+    function arucoCerceveCiz(m, renk, ad) {
+      if (!m || !m.koseler || m.koseler.length < 4) return;
+      ctx.save();
+      ctx.strokeStyle = renk;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(m.koseler[0].x, m.koseler[0].y);
+      for (let i = 1; i < 4; i++) ctx.lineTo(m.koseler[i].x, m.koseler[i].y);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Merkez nokta
+      ctx.fillStyle = renk;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Etiket + x, y, z kutusu
+      const ust = `${ad} (ID ${m.id})`;
+      const alt = `x:${bicim(m.xM || 0, 2)}  y:${bicim(m.yM || 0, 2)}  z:${bicim(m.zM || 0, 2)} m`;
+      ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
+      const wTxt = Math.max(ctx.measureText(ust).width, ctx.measureText(alt).width) + 14;
+      const bx = Math.max(6, Math.min(W - wTxt - 6, m.x - wTxt / 2));
+      const by = Math.max(6, m.y - (m.pxBoyut / 2) - 42);
+      ctx.fillStyle = 'rgba(20, 21, 23, 0.84)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, wTxt, 36, 6);
+      ctx.fill();
+      ctx.fillStyle = renk;
+      ctx.fillText(ust, bx + 7, by + 14);
+      ctx.fillStyle = '#f4f3f0';
+      ctx.font = '500 11px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillText(alt, bx + 7, by + 29);
+      ctx.restore();
+    }
+
+    if (durum.robot && durum.robot.koseler) arucoCerceveCiz(durum.robot, '#5bb0f0', 'Robot');
+    else if (durum.robot) {
       ctx.save();
       ctx.strokeStyle = durum.dustu ? '#f06c64' : '#7ac0f8';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(r.x, r.y, 34, 0, Math.PI * 2);
+      ctx.arc(durum.robot.x, durum.robot.y, 34, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
+    if (durum.kutu && durum.kutu.koseler) arucoCerceveCiz(durum.kutu, '#f59e0b', 'Kutu');
+    if (durum.istasyon && durum.istasyon.koseler) arucoCerceveCiz(durum.istasyon, '#4ade80', 'İstasyon');
+
     if (durum.kutu && durum.robot) {
       ctx.strokeStyle = durum.kutuDustu ? 'rgba(240, 108, 100, 0.95)' : 'rgba(255, 255, 255, 0.45)';
       ctx.lineWidth = 1.5;
