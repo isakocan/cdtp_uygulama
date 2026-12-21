@@ -1,0 +1,11 @@
+{
+  "name": "ÇDTP Robot Değerlendirme",
+  "short_name": "ÇDTP Ölçüm",
+  "description": "İki tekerlekli denge robotu için kamera, ArUco ve kablosuz değerlendirme aracı",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f3ee",
+  "theme_color": "#f5f3ee",
+  "lang": "tr"
+}
