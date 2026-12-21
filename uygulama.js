@@ -376,6 +376,7 @@
       durum.paketKaybi = 0;
       durum.sonSira = null;
       el('baglantiNot').textContent = `${dev.name || 'CDTP-Robot'} bağlandı (Bluetooth 1 Hz).`;
+      donguyuBaslat();
       ustDurumGuncelle();
     } catch (hata) {
       el('baglantiNot').textContent = `Bluetooth bağlanamadı: ${hata.message || 'iptal edildi'}.`;
@@ -461,7 +462,8 @@
     durum.paketZamanlari = [];
     el('baglantiNot').textContent = 'Wi-Fi robot aranıyor...';
     wifiOku();
-    durum.wifiTimer = setInterval(wifiOku, 500);
+    durum.wifiTimer = setInterval(wifiOku, 250);
+    donguyuBaslat();
   }
 
   // --- Kamera & ArUco ---
