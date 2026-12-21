@@ -1420,9 +1420,10 @@
       const wTxt = Math.max(ctx.measureText(ust).width, ctx.measureText(alt).width) + 14;
       const bx = Math.max(6, Math.min(W - wTxt - 6, m.x - wTxt / 2));
       const by = Math.max(6, m.y - (m.pxBoyut / 2) - 42);
-      ctx.fillStyle = 'rgba(20, 21, 23, 0.84)';
+      ctx.fillStyle = 'rgba(20, 21, 23, 0.88)';
       ctx.beginPath();
-      ctx.roundRect(bx, by, wTxt, 36, 6);
+      if (ctx.roundRect) ctx.roundRect(bx, by, wTxt, 38, 6);
+      else ctx.rect(bx, by, wTxt, 38);
       ctx.fill();
       ctx.fillStyle = renk;
       ctx.fillText(ust, bx + 7, by + 14);
@@ -1433,15 +1434,6 @@
     }
 
     if (durum.robot && durum.robot.koseler) arucoCerceveCiz(durum.robot, '#5bb0f0', 'Robot');
-    else if (durum.robot) {
-      ctx.save();
-      ctx.strokeStyle = durum.dustu ? '#f06c64' : '#7ac0f8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(durum.robot.x, durum.robot.y, 34, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
     if (durum.kutu && durum.kutu.koseler) arucoCerceveCiz(durum.kutu, '#f59e0b', 'Kutu');
     if (durum.istasyon && durum.istasyon.koseler) arucoCerceveCiz(durum.istasyon, '#4ade80', 'İstasyon');
 
