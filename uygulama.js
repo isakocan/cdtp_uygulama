@@ -479,8 +479,8 @@
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
         },
         audio: false,
       });
@@ -499,7 +499,7 @@
         durum.isCtx = durum.isCanvas.getContext('2d', { willReadFrequently: true });
       }
       if (!durum.detector && typeof AR !== 'undefined') {
-        durum.detector = new AR.Detector({ dictionaryName: 'ARUCO_4X4_1000', maxHammingDistance: 2 });
+        durum.detector = new AR.Detector({ dictionaryName: 'ARUCO_4X4_1000', maxHammingDistance: 3 });
       }
       el('baglantiNot').textContent = 'Kamera açık. Etiketleri görüş alanına al ya da 1 m çizgisini kalibre et.';
       donguyuBaslat();
@@ -563,17 +563,32 @@
 
   function arucoAlgila(video, cvW, cvH) {
     if (!durum.detector || !durum.isCanvas) return;
-    const scale = 960 / cvW;
-    const w = 960;
-    const h = Math.round(cvH * scale);
+    // Video ile birebir ayni ortadan kirpma (etiket cercevesi tam ustune otursun!)
+    const vw = video.videoWidth || cvW;
+    const vh = video.videoHeight || cvH;
+    const oran = Math.max(cvW / vw, cvH / vh);
+    const sw = cvW / oran;
+    const sh = cvH / oran;
+    const sx = (vw - sw) / 2;
+    const sy = (vh - sh) / 2;
+
+    const w = 512;
+    const h = Math.round(cvH * (w / cvW));
+    const scale = w / cvW;
     if (durum.isCanvas.width !== w || durum.isCanvas.height !== h) {
       durum.isCanvas.width = w;
       durum.isCanvas.height = h;
     }
-    durum.isCtx.drawImage(video, 0, 0, w, h);
+    durum.isCtx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
     const img = durum.isCtx.getImageData(0, 0, w, h);
     const bulunan = durum.detector.detect(img);
     const ters = 1 / scale;
+    const gorulenIds = bulunan.map((m) => m.id);
+    if (!durum.kalibModu) {
+      el('ayarDurum').textContent = gorulenIds.length
+        ? `Görülen etiket: ${gorulenIds.join(', ')}`
+        : 'Etiket aranıyor…';
+    }
 
     let robot = null;
     let kutu = null;
@@ -1694,7 +1709,7 @@
 
     if (durum.kaynak === 'sim') {
       simGuncelle(dt);
-    } else if (durum.kaynak === 'kamera' && simdi - durum.sonArucoMs > 65) {
+    } else if (durum.kaynak === 'kamera' && simdi - durum.sonArucoMs > 120) {
       durum.sonArucoMs = simdi;
       const v = el('videoKaynak');
       if (v.readyState >= 2) {
