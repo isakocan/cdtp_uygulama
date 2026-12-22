@@ -36,9 +36,10 @@ h1 { margin: 12px 0 0; font-size: 38px; line-height: 1.05; letter-spacing: -.03e
 .sahne > video, .sahne > #katman { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .rozet { position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,.94); border-radius: 99px; padding: 5px 12px; font-size: 14px; font-weight: 600; }
 .rozet.demo { left: auto; right: 10px; background: #ffd84d; }
-.sensor { position: absolute; inset: auto 8px 8px 8px; max-height: calc(100% - 16px); overflow: auto; background: rgba(255,255,255,.96); border-radius: 14px; padding: 10px 12px; font-size: 14px; }
-.sensor canvas { width: 100%; height: 55px; }
-.sensor dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 4px 0 0; } .sensor dt { color: var(--soluk); } .sensor dd { margin: 0; font-variant-numeric: tabular-nums; }
+.sensor { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 14px; padding: 10px 12px; font-size: 14px; flex: none; }
+.sensor p { margin: 0; color: var(--soluk); }
+.sensor canvas { width: 100%; height: 55px; display: block; }
+.sensor dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 6px 0 0; } .sensor dt { color: var(--soluk); } .sensor dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 
 .panel { grid-area: panel; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 .dugmeler { margin-top: auto; }
@@ -78,9 +79,13 @@ dialog input { width: 100%; padding: 10px; border: 1px solid var(--cizgi); borde
 .kayit small { display: block; color: var(--soluk); }
 .kayit b.gecti { color: var(--gecti); } .kayit b.kaldi { color: var(--kaldi); }
 
-@media (orientation: landscape) and (max-height: 560px) {
-  .olcum { grid-template: "sahne bas" auto "sahne panel" minmax(0,1fr) / minmax(0,1fr) 250px; padding-top: 8px; padding-bottom: 8px; }
+/* Yan ekran (telefon yan ya da bilgisayar): görüntü solda, her şey sağda. Görüntünün üstü kapanmaz. */
+@media (orientation: landscape) {
+  .olcum { grid-template: "sahne bas" auto "sahne panel" minmax(0,1fr) / minmax(0,1fr) clamp(250px, 28vw, 360px); column-gap: 14px; }
   .sahne { aspect-ratio: auto; max-height: none; height: 100%; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .olcum { padding-top: 8px; padding-bottom: 8px; }
   .talimat { font-size: 19px; } .olcu-sayi strong { font-size: 38px; } .dugme { padding: 12px; }
   .ana h1 { font-size: 30px; }
 }

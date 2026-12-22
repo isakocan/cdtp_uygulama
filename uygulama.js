@@ -106,7 +106,7 @@
 
   function isciBaslat() {
     if (isci) return;
-    isci = new Worker('algila_isci.js?v=8');
+    isci = new Worker('algila_isci.js?v=9');
     isci.onmessage = (e) => { isciMesgul = false; etiketleriIsle(e.data); };
     isci.onerror = () => { isciMesgul = false; };
   }
@@ -519,6 +519,10 @@
 
   function sensorGuncelle() {
     if ($('sensor').hidden) return;
+    const veriVar = bagliMi() || durum.demo;
+    $('sensorYok').hidden = veriVar;
+    $('grafik').hidden = !veriVar;
+    $('sensor').querySelector('dl').hidden = !veriVar;
     const d = durum.veri;
     const komut = { FORWARD: 'ileri', BACKWARD: 'geri', LEFT: 'sola', RIGHT: 'sağa' }[d.gcmd] || 'dur';
     $('sEgim').textContent = `${bicim(durum.egim)}°`;

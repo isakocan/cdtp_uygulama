@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f3f6f7">
 <title>ÇDTP Robot Hakemi</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="stil.css?v=8">
+<link rel="stylesheet" href="stil.css?v=9">
 </head>
 <body>
 
@@ -29,7 +29,7 @@
   <div class="alt-satir">
     <button class="link" id="btnGecmis">Geçmiş sonuçlar</button>
     <button class="link" id="btnYardim">Nasıl kullanılır</button>
-    <span class="surum">v8</span>
+    <span class="surum">v9</span>
   </div>
 </section>
 
@@ -46,7 +46,13 @@
     <canvas id="katman" width="1280" height="720"></canvas>
     <span class="rozet" id="hareket" hidden></span>
     <span class="rozet demo" id="demoRozet" hidden>Demo</span>
+  </div>
+
+  <div class="panel">
+    <p class="talimat" id="talimat" aria-live="polite"></p>
+    <ul class="hazirlik" id="hazirlik"></ul>
     <div class="sensor" id="sensor" hidden>
+      <p id="sensorYok">Robota bağlanınca değerler burada görünür.</p>
       <canvas id="grafik" width="480" height="110"></canvas>
       <dl>
         <dt>Eğim</dt><dd id="sEgim">–</dd>
@@ -58,11 +64,6 @@
         <dt>Veri hızı</dt><dd id="sHz">–</dd>
       </dl>
     </div>
-  </div>
-
-  <div class="panel">
-    <p class="talimat" id="talimat" aria-live="polite"></p>
-    <ul class="hazirlik" id="hazirlik"></ul>
     <div class="olcu" id="olcu" hidden>
       <div class="olcu-sayi"><strong id="sayi">0</strong><span id="birim"></span></div>
       <div class="cetvel"><i class="hedef" id="hedef"></i><i class="dolu" id="dolu"></i></div>
@@ -133,7 +134,7 @@
 <script src="vendor/cv.js"></script>
 <script src="vendor/aruco.js"></script>
 <script src="vendor/aruco_4x4_1000.js"></script>
-<script src="demo.js?v=8"></script>
-<script src="uygulama.js?v=8"></script>
+<script src="demo.js?v=9"></script>
+<script src="uygulama.js?v=9"></script>
 </body>
 </html>
