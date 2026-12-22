@@ -59,9 +59,7 @@
     kutu: null,            // { x, y, aci, pxBoyut }
     istasyon: null,        // { x, y, aci, pxBoyut }
     iz: [],                // [{ x, y }]
-    kutuIlkMesafePx: null,
     kutuDustu: false,
-    kutuKayipSayaci: 0,
     sonKutuMesafeM: null,
     hareketDurumu: 'Beklemede',
     yonDurumu: '–',
@@ -82,6 +80,16 @@
     sonKopmaKontrolMs: 0,
     sarjBaslamaS: null,
     toparlanmaGoruldu: false,
+    durtmeGoruldu: false,
+    testteDustu: false,
+    testteVeri: false,
+    pkSifirlandi: false,
+    konumGecmisi: [],       // [{ t, x, y, boyut }] şarj süresini ölçmek için
+    sarjKapaliGoruldu: false,
+    kutuGoruldu: false,
+    kutuSonGorulmeMs: 0,
+    kutuIlkOran: null,
+    yolNokta: null,
     maxEgimDeg: 0,
     olaylar: [],
     testSonuc: null,
@@ -96,11 +104,24 @@
     bleDevice: null,
     bleChar: null,
     wifiTimer: null,
+    wifiNesil: 0,
+    wifiYanitVerdi: false,
     wifiUrl: 'http://192.168.4.1',
 
     // Kamera / ArUco
     stream: null,
-    detector: null,
+    isci: null,
+    isciMesgul: false,
+    algilaUzun: 1280,
+    ledCv: null,
+    kayitCv: null,
+    pencere: [],            // son konumlar (metre), titremeyi süzmek için
+    iz3: [],                // son 0,6 s hareket
+    sonHareketS: 0,
+    robotGorulenKare: 0,
+    testKare: 0,
+    sarjTespitS: null,
+    ekranKilidi: null,
     isCanvas: null,
     isCtx: null,
     sonArucoMs: 0,
@@ -201,12 +222,16 @@
     el('tEgim').textContent = durum.bagli ? `${bicim(durum.egim, 1)}°` : '–';
     el('tPil').textContent = durum.pilYuzde !== null ? `%${Math.round(durum.pilYuzde)}` : '–';
     const sarjAktif = durum.sarjOluyor || durum.ledAcik;
-    el('tSarj').textContent = durum.bagli || durum.ledNokta ? (sarjAktif ? 'Şarjda' : 'Bekliyor') : '–';
+    el('tSarj').textContent = durum.bagli || durum.ledNokta ? (sarjAktif ? 'Var' : 'Yok') : '–';
     el('tSarj').style.color = sarjAktif ? 'var(--iyi)' : '';
     el('tSiklik').textContent = durum.bagli && durum.olcumHz > 0 ? `${bicim(durum.olcumHz, 1)} Hz` : '–';
 
     el('btnBasla').disabled = !durum.kaynak || durum.testAktif;
     el('btnBitir').disabled = !durum.testAktif;
+    el('btnBitir').hidden = !durum.testAktif;
+    el('btnBasla').hidden = durum.testAktif;
+    el('btnLedSec').hidden = !(durum.kaynak === 'kamera' && !durum.testAktif && (durum.gorev === 'sarj' || durum.gorev === 'butun'));
+    el('gorevListe').hidden = durum.testAktif;
   }
 
   function telemetriIsle({ egim, pilYuzde, pilMv, sarjOluyor, dustu, istasyonda, sira }) {
@@ -237,13 +262,10 @@
 
     if (durum.testAktif) {
       durum.maxEgimDeg = Math.max(durum.maxEgimDeg, Math.abs(egim));
-      if (Math.abs(durum.oncekiEgim) >= 7.5 && Math.abs(egim) <= 3.5) {
-        durum.toparlanmaGoruldu = true;
-      }
-      if ((durum.sarjOluyor || durum.ledAcik) && durum.sarjBaslamaS === null) {
-        durum.sarjBaslamaS = durum.testSureS;
-        durum.olaylar.push({ t: Number(durum.testSureS.toFixed(2)), olay: 'sarj_basladi' });
-      }
+      durum.testteVeri = true;
+      if (durum.dustu) durum.testteDustu = true;
+      if (Math.abs(egim) >= 7.5) durum.durtmeGoruldu = true;
+      else if (durum.durtmeGoruldu && Math.abs(egim) <= 3.5) durum.toparlanmaGoruldu = true;
     }
   }
 
@@ -334,6 +356,7 @@
       return;
     }
     wifiKes();
+    simdenCik();
     try {
       el('baglantiNot').textContent = 'CDTP-Robot aranıyor...';
       const dev = await navigator.bluetooth.requestDevice({
@@ -385,21 +408,65 @@
 
   // --- Wi-Fi (BalanceBot /api/status) ---
   function wifiKes() {
+    durum.wifiNesil++;
     if (durum.wifiTimer) {
-      clearInterval(durum.wifiTimer);
+      clearTimeout(durum.wifiTimer);
       durum.wifiTimer = null;
     }
   }
 
-  async function wifiOku() {
+  // Simülasyondan gerçek kameraya/robota geçerken sahte veriler kalmasın
+  function simdenCik() {
+    if (durum.kaynak !== 'sim' && durum.baglantiTipi !== 'sim') return;
+    if (durum.testAktif) {
+      durum.testAktif = false;
+      el('rozetKayit').hidden = true;
+      if (durum.mediaRecorder && durum.mediaRecorder.state !== 'inactive') durum.mediaRecorder.stop();
+    }
+    Object.assign(durum, {
+      kaynak: null, baglantiTipi: null, bagli: false, simDonmus: false, simDuraklat: false,
+      pikselBasinaMetre: null, ledNokta: null, ledAcik: false, sarjOluyor: false,
+      robot: null, kutu: null, istasyon: null, egim: 0, egimGecmisi: [], pilYuzde: null, pilMv: null,
+      dustu: false, istasyonda: false, sonPaketMs: 0, olcumHz: 0, paketZamanlari: [],
+      irSolAktif: false, irSagAktif: false, eldivenKomut: 'dur', eldivenPitch: 0, eldivenRoll: 0,
+      eldivenPaketNo: 0, enkSolHiz: 0, enkSagHiz: 0, pwmSol: 0, pwmSag: 0,
+      sensorKarar: 'Bekleniyor', hareketDurumu: 'Beklemede', yonDurumu: '–', testSureS: 0,
+    });
+    izTemizle();
+    if (durum.sim3d) durum.sim3d.goster(false);
+    el('vizorKameralar').hidden = true;
+    el('vizorAsama').hidden = true;
+    el('simAyar').hidden = true;
+    el('sahne').hidden = false;
+    el('sahneBos').hidden = false;
+    el('vizorUst').hidden = true;
+    el('btnSim').classList.remove('secili');
+    el('ayarDurum').textContent = 'Otomatik ölçek';
+  }
+
+  // HTTPS sayfadan robotun http adresine gitmek için Chrome'un yerel ağ izni gerekir
+  function robotFetch(url, sureMs) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), sureMs);
+    const ayar = { signal: ctrl.signal };
+    if (!/\/\/(localhost|127\.)/.test(url)) ayar.targetAddressSpace = 'local';
+    return fetch(url, ayar).finally(() => clearTimeout(t));
+  }
+
+  async function wifiDongu(nesil) {
+    await wifiOku(nesil);
+    if (nesil === durum.wifiNesil) durum.wifiTimer = setTimeout(() => wifiDongu(nesil), 200);
+  }
+
+  async function wifiOku(nesil) {
     const base = durum.wifiUrl.replace(/\/+$/, '');
     try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 900);
-      const r = await fetch(`${base}/api/status`, { signal: ctrl.signal });
-      clearTimeout(t);
+      // İlk denemede izin penceresi çıkabilir, ona süre tanı
+      const r = await robotFetch(`${base}/api/status`, durum.wifiYanitVerdi ? 900 : 30000);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
+      if (nesil !== durum.wifiNesil) return;
+      durum.wifiYanitVerdi = true;
       durum.bagli = true;
       durum.baglantiTipi = 'wifi';
       const irStr = typeof d.ir === 'string' ? d.ir : '11';
@@ -410,7 +477,7 @@
       if (d.er_t !== undefined) durum.enkSagHiz = Math.round(Number(d.er_t) || 0);
       if (d.pwml !== undefined) durum.pwmSol = Math.min(255, Math.max(0, Number(d.pwml) || 0));
       if (d.pwmr !== undefined) durum.pwmSag = Math.min(255, Math.max(0, Number(d.pwmr) || 0));
-      if (d.pk !== undefined) durum.maxEgimDeg = Math.max(durum.maxEgimDeg, Math.abs(Number(d.pk) || 0));
+      if (d.pk !== undefined && durum.testAktif && durum.pkSifirlandi) durum.maxEgimDeg = Math.max(durum.maxEgimDeg, Math.abs(Number(d.pk) || 0));
       if (d.gc !== undefined) {
         const adlar = ['dur', 'ileri', 'geri', 'sola', 'saga'];
         durum.eldivenKomut = d.gact === 0 ? 'dur' : (adlar[Number(d.gc)] || 'dur');
@@ -448,8 +515,9 @@
       });
       el('baglantiNot').textContent = `Wi-Fi bağlı (${base}). Pil/şarj verisi yoksa şarj LED'ini kameradan seç.`;
     } catch (hata) {
+      if (nesil !== durum.wifiNesil) return;
       durum.bagli = false;
-      el('baglantiNot').textContent = 'Wi-Fi okunamadı. BalanceBot ağına bağlı olduğundan ve CORS izninden emin ol.';
+      el('baglantiNot').textContent = 'Wi-Fi okunamadı. Telefon BalanceBot ağında mı, Chrome "yerel ağ" izni verildi mi, robotta CORS satırı var mı?';
     }
     ustDurumGuncelle();
   }
@@ -457,23 +525,20 @@
   function wifiBaglan() {
     if (durum.bleDevice && durum.bleDevice.gatt.connected) durum.bleDevice.gatt.disconnect();
     wifiKes();
+    simdenCik();
     durum.wifiUrl = el('wifiUrl').value.trim() || 'http://192.168.4.1';
     durum.baglantiTipi = 'wifi';
     durum.paketZamanlari = [];
     el('baglantiNot').textContent = 'Wi-Fi robot aranıyor...';
-    wifiOku();
-    durum.wifiTimer = setInterval(wifiOku, 250);
+    durum.wifiYanitVerdi = false;
+    wifiDongu(durum.wifiNesil);
     donguyuBaslat();
   }
 
   // --- Kamera & ArUco ---
   function kameraAc() {
-    durum.kaynak = null;
+    simdenCik();
     simDurdur();
-    if (durum.sim3d) durum.sim3d.goster(false);
-    el('vizorKameralar').hidden = true;
-    el('vizorAsama').hidden = true;
-    el('sahne').hidden = false;
     return kameraStreamBaslat();
   }
 
@@ -482,8 +547,8 @@
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
         },
         audio: false,
       });
@@ -495,16 +560,13 @@
       el('sahneBos').hidden = true;
       el('vizorUst').hidden = false;
       el('simAyar').hidden = true;
-      el('btnKamera').classList.add('secili');
-      el('btnSim').classList.remove('secili');
       if (!durum.isCanvas) {
         durum.isCanvas = document.createElement('canvas');
         durum.isCtx = durum.isCanvas.getContext('2d', { willReadFrequently: true });
       }
-      if (!durum.detector && typeof AR !== 'undefined') {
-        durum.detector = new AR.Detector({ dictionaryName: 'ARUCO_4X4_1000', maxHammingDistance: 3 });
-      }
-      el('baglantiNot').textContent = 'Kamera açık. Etiketleri görüş alanına al ya da 1 m çizgisini kalibre et.';
+      isciBaslat();
+      if (navigator.wakeLock) navigator.wakeLock.request('screen').then((k) => { durum.ekranKilidi = k; }).catch(() => {});
+      el('baglantiNot').textContent = 'Kamera açık.';
       donguyuBaslat();
     } catch (hata) {
       el('baglantiNot').textContent = `Kamera açılamadı: ${hata.message || 'izin verilmedi'}. HTTPS gerekiyor olabilir.`;
@@ -516,6 +578,9 @@
     if (durum.stream) {
       durum.stream.getTracks().forEach((t) => t.stop());
       durum.stream = null;
+      el('videoKaynak').srcObject = null;
+      const c = el('sahne');
+      c.getContext('2d').clearRect(0, 0, c.width, c.height);
     }
   }
 
@@ -564,113 +629,113 @@
     ustDurumGuncelle();
   }
 
-  function arucoAlgila(video, cvW, cvH) {
-    if (!durum.detector || !durum.isCanvas) return;
-    // Video ile birebir ayni ortadan kirpma (etiket cercevesi tam ustune otursun!)
-    const vw = video.videoWidth || cvW;
-    const vh = video.videoHeight || cvH;
-    const oran = Math.max(cvW / vw, cvH / vh);
-    const sw = cvW / oran;
-    const sh = cvH / oran;
-    const sx = (vw - sw) / 2;
-    const sy = (vh - sh) / 2;
+  function isciBaslat() {
+    if (durum.isci) return;
+    durum.isci = new Worker('algila_isci.js?v=6');
+    durum.isci.onmessage = (e) => { durum.isciMesgul = false; etiketleriIsle(e.data); };
+    durum.isci.onerror = () => {
+      durum.isciMesgul = false;
+      ipucuGoster('Etiket algılayıcı başlatılamadı, sayfayı yenile');
+    };
+  }
 
-    const w = 640;
-    const h = Math.round(cvH * (w / cvW));
-    const scale = w / cvW;
+  // Kamera karesini algılayıcıya yollar. Algılayıcı meşgulse kare atlanır, görüntü beklemez.
+  let gonderimMs = 0;
+  function kareGonder(video) {
+    if (!durum.isci || durum.isciMesgul) return;
+    const olcek = Math.min(1, durum.algilaUzun / Math.max(video.videoWidth, video.videoHeight));
+    const w = Math.round(video.videoWidth * olcek);
+    const h = Math.round(video.videoHeight * olcek);
     if (durum.isCanvas.width !== w || durum.isCanvas.height !== h) {
       durum.isCanvas.width = w;
       durum.isCanvas.height = h;
     }
-    durum.isCtx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
-    const img = durum.isCtx.getImageData(0, 0, w, h);
-    const bulunan = durum.detector.detect(img);
-    const ters = 1 / scale;
-    const gorulenIds = bulunan.map((m) => m.id);
-    if (!durum.kalibModu) {
-      el('ayarDurum').textContent = gorulenIds.length
-        ? `Görülen etiket: ${gorulenIds.join(', ')}`
-        : 'Etiket aranıyor…';
-    }
+    durum.isCtx.drawImage(video, 0, 0, w, h);
+    const veri = durum.isCtx.getImageData(0, 0, w, h).data;
+    durum.isciMesgul = true;
+    gonderimMs = Date.now();
+    durum.isci.postMessage({ veri, w, h }, [veri.buffer]);
+  }
 
-    let robot = null;
-    let kutu = null;
-    let istasyon = null;
-
-    bulunan.forEach((m) => {
-      const k = m.corners;
-      const cx = (k[0].x + k[1].x + k[2].x + k[3].x) / 4 * ters;
-      const cy = (k[0].y + k[1].y + k[2].y + k[3].y) / 4 * ters;
-      const aci = Math.atan2(k[1].y - k[0].y, k[1].x - k[0].x);
-      const kenar1 = Math.hypot(k[1].x - k[0].x, k[1].y - k[0].y) * ters;
-      const kenar2 = Math.hypot(k[2].x - k[1].x, k[2].y - k[1].y) * ters;
-      const pxBoyut = (kenar1 + kenar2) / 2;
-      // Yaklasik x, y, z (metre) — telefon kamerasi ~64 derece yatay gorus acisi
+  function etiketleriIsle({ etiketler, w, sureMs }) {
+    if (durum.kaynak !== 'kamera') return;
+    // Telefon yavaşsa küçült, hızlıysa uzak menzil için büyüt
+    if (sureMs > 140) durum.algilaUzun = 960;
+    else if (sureMs < 60) durum.algilaUzun = 1280;
+    const cv = el('sahne');
+    const k = cv.width / w;
+    const odak = 0.75 * Math.max(cv.width, cv.height);
+    const bulunan = { [ID_ROBOT]: null, [ID_KUTU]: null, [ID_ISTASYON]: null };
+    etiketler.forEach((m) => {
+      const p = m.koseler.map((q) => ({ x: q.x * k, y: q.y * k }));
+      const x = (p[0].x + p[1].x + p[2].x + p[3].x) / 4;
+      const y = (p[0].y + p[1].y + p[2].y + p[3].y) / 4;
+      const kenar = p.map((q, i) => mesafe(q, p[(i + 1) % 4]));
+      const pxBoyut = Math.max(...kenar); // eğik bakışta kısalmayan kenar
       const gercekM = (m.id === ID_KUTU ? 35 : durum.etiketMm) / 1000;
-      const odakPx = cvW * 0.80;
-      const zM = pxBoyut > 4 ? (odakPx * gercekM) / pxBoyut : 0;
-      const xM = zM > 0 ? ((cx - cvW / 2) * zM) / odakPx : 0;
-      const yM = zM > 0 ? ((cvH / 2 - cy) * zM) / odakPx : 0;
-      const bilgi = {
-        id: m.id,
-        x: cx,
-        y: cy,
-        aci,
-        pxBoyut,
-        xM,
-        yM,
+      const zM = (odak * gercekM) / pxBoyut;
+      // Ekranda yatay genişlik / yükseklik: robot kendi etrafında dönünce değişir
+      const dx = Math.max(...p.map((q) => q.x)) - Math.min(...p.map((q) => q.x));
+      const dy = Math.max(...p.map((q) => q.y)) - Math.min(...p.map((q) => q.y));
+      bulunan[m.id] = {
+        id: m.id, x, y, pxBoyut, koseler: p, sonMs: gonderimMs, en: dx / (dy || 1),
+        xM: ((x - cv.width / 2) * gercekM) / pxBoyut,
+        yM: ((cv.height / 2 - y) * gercekM) / pxBoyut,
         zM,
-        koseler: k.map((p) => ({ x: p.x * ters, y: p.y * ters })),
       };
-      if (m.id === ID_ROBOT) robot = bilgi;
-      else if (m.id === ID_KUTU) kutu = bilgi;
-      else if (m.id === ID_ISTASYON) istasyon = bilgi;
     });
+    const simdi = Date.now();
+    const tut = (ad, id) => {
+      if (bulunan[id]) durum[ad] = bulunan[id];
+      else if (durum[ad] && simdi - durum[ad].sonMs > 700) durum[ad] = null;
+    };
+    tut('robot', ID_ROBOT);
+    tut('kutu', ID_KUTU);
+    tut('istasyon', ID_ISTASYON);
+    if (bulunan[ID_KUTU]) {
+      durum.kutuSonGorulmeMs = simdi;
+      if (durum.testAktif) durum.kutuGoruldu = true;
+    } else if (durum.testAktif && durum.gorev === 'butun' && durum.kutuGoruldu && bulunan[ID_ROBOT]
+        && simdi - durum.kutuSonGorulmeMs > 1500) {
+      // Robot görünürken kutu 1,5 s boyunca yoksa düşmüş say
+      durum.kutuDustu = true;
+    }
+    if (durum.testAktif) {
+      durum.testKare++;
+      if (bulunan[ID_ROBOT]) durum.robotGorulenKare++;
+    }
+    if (!durum.kalibModu) {
+      const ids = etiketler.map((m) => m.id);
+      el('ayarDurum').textContent = ids.length ? `Görülen etiket: ${ids.join(', ')}` : 'Etiket aranıyor…';
+    }
+    if (bulunan[ID_ROBOT]) metrikleriGuncelle();
+  }
 
-    if (robot) {
-      durum.robot = { ...robot, sonMs: Date.now() };
-      if (!durum.pikselBasinaMetre && robot.pxBoyut > 12) {
-        durum.pikselBasinaMetre = (durum.etiketMm / 1000) / robot.pxBoyut;
-        el('ayarDurum').textContent = `Otomatik (${durum.etiketMm} mm etiket)`;
-      }
-    } else if (durum.robot && durum.robot.sonMs && Date.now() - durum.robot.sonMs > 450) {
-      durum.robot = null;
+  // Seçilen noktanın en parlak %10'u: küçük LED çevresindeki zeminden etkilenmez
+  function ledParlakligi(video) {
+    const cv = el('sahne');
+    if (!durum.ledCv) {
+      durum.ledCv = document.createElement('canvas');
+      durum.ledCv.width = durum.ledCv.height = 24;
     }
-    if (kutu) {
-      durum.kutu = { ...kutu, sonMs: Date.now() };
-      durum.kutuKayipSayaci = 0;
-    } else {
-      if (durum.kutu && durum.kutu.sonMs && Date.now() - durum.kutu.sonMs > 450) {
-        durum.kutu = null;
-      }
-      if (durum.testAktif && (durum.gorev === 'butun')) {
-        durum.kutuKayipSayaci++;
-        if (durum.kutuKayipSayaci > 15) durum.kutuDustu = true;
-      }
-    }
-    if (istasyon) durum.istasyon = { ...istasyon, sonMs: Date.now() };
-    else if (durum.istasyon && durum.istasyon.sonMs && Date.now() - durum.istasyon.sonMs > 450) {
-      durum.istasyon = null;
-    }
+    const c = durum.ledCv.getContext('2d', { willReadFrequently: true });
+    const k = video.videoWidth / cv.width;
+    c.drawImage(video, (durum.ledNokta.x - 12) * k, (durum.ledNokta.y - 12) * k, 24 * k, 24 * k, 0, 0, 24, 24);
+    const d = c.getImageData(0, 0, 24, 24).data;
+    const l = [];
+    for (let i = 0; i < d.length; i += 4) l.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    l.sort((a, b) => b - a);
+    return l.slice(0, 58).reduce((a, b) => a + b, 0) / 58;
+  }
 
-    if (durum.ledNokta) {
-      const lx = Math.max(8, Math.min(w - 9, Math.round(durum.ledNokta.x * scale)));
-      const ly = Math.max(8, Math.min(h - 9, Math.round(durum.ledNokta.y * scale)));
-      const alan = durum.isCtx.getImageData(lx - 6, ly - 6, 12, 12).data;
-      let toplam = 0;
-      for (let i = 0; i < alan.length; i += 4) {
-        toplam += 0.299 * alan[i] + 0.587 * alan[i + 1] + 0.114 * alan[i + 2];
-      }
-      const ort = toplam / (alan.length / 4);
-      if (durum.ledNokta.bazLuma === null) {
-        durum.ledNokta.bazLuma = ort;
-      }
-      durum.ledAcik = (ort - durum.ledNokta.bazLuma) > 36;
-      if (durum.ledAcik && durum.testAktif && durum.sarjBaslamaS === null) {
-        durum.sarjBaslamaS = durum.testSureS;
-        durum.olaylar.push({ t: Number(durum.testSureS.toFixed(2)), olay: 'sarj_led_yandi' });
-      }
+  function ledOku(video) {
+    if (!durum.ledNokta) return;
+    const p = ledParlakligi(video);
+    if (durum.ledNokta.bazLuma === null) {
+      durum.ledNokta.bazLuma = p;
+      if (p > 215) ipucuGoster('Seçilen nokta çok parlak, LED sönükken koyu bir arka planda tekrar seç');
     }
+    durum.ledAcik = (p - durum.ledNokta.bazLuma) > 40;
   }
 
   // --- 3B Simülasyon fiziği ve gerçekçi görev zaman çizelgeleri ---
@@ -1163,72 +1228,130 @@
     }
   }
 
-  // --- Hareket & metrik güncelleme ---
-  function metrikleriGuncelle(dt) {
-    if (!durum.robot) return;
+  // --- Hareket & metrik güncelleme (yeni etiket konumu geldikçe) ---
+  const ortanca = (dizi) => [...dizi].sort((a, b) => a - b)[Math.floor(dizi.length / 2)];
+  const onIsaret = () => (el('onYonu').value === 'sol' ? -1 : 1);
 
-    if (durum.testAktif && !durum.baslangicRobot) {
-      durum.baslangicRobot = { ...durum.robot };
-      durum.oncekiRobot = { ...durum.robot };
-      durum.oncekiAci = durum.robot.aci;
-      if (durum.kutu) {
-        durum.kutuIlkMesafePx = mesafe(durum.robot, durum.kutu);
-      }
+  function metrikleriGuncelle() {
+    const rb = durum.robot;
+    if (!rb) return;
+    const t = rb.sonMs / 1000;
+    // 1 m ayarı yapıldıysa yatay konum ondan, yoksa etiket boyutundan gelir
+    const ham = durum.pikselBasinaMetre
+      ? { X: rb.x * durum.pikselBasinaMetre, Z: 0 }
+      : { X: rb.xM, Z: rb.zM };
+    durum.pencere.push(ham);
+    if (durum.pencere.length > 5) durum.pencere.shift();
+    const k = { X: ortanca(durum.pencere.map((q) => q.X)), Z: ortanca(durum.pencere.map((q) => q.Z)) };
+    durum.iz3.push({ t, ...k, en: rb.en });
+    while (durum.iz3.length > 2 && t - durum.iz3[0].t > 0.7) durum.iz3.shift();
+    const once = durum.iz3[0];
+    const dX = k.X - once.X;
+    const dZ = k.Z - once.Z;
+    // Derinlik ölçümü daha gürültülü olduğu için daha az ağırlık alır
+    const yerDegisim = Math.hypot(dX, dZ * 0.5);
+    const donus = Math.abs(rb.en - once.en) > 0.18 || durum.eldivenKomut === 'sola' || durum.eldivenKomut === 'saga';
+
+    let hareket = 'Statik denge';
+    let yon = '–';
+    if (durum.dustu || Math.abs(durum.egim) > 14) hareket = 'Düştü';
+    else if (Math.abs(durum.egim) > 6) hareket = 'Toparlanıyor';
+    else if (yerDegisim > 0.05) {
+      hareket = 'Hareket ediyor';
+      if (Math.abs(dX) >= Math.abs(dZ) * 0.5) yon = Math.sign(dX) === onIsaret() ? 'İleri' : 'Geri';
+      else yon = (dZ < 0) === (onIsaret() > 0) ? 'Sağ' : 'Sol';
+    } else if (donus) {
+      hareket = 'Dönüyor';
+      if (durum.eldivenKomut === 'sola') yon = 'Sol';
+      if (durum.eldivenKomut === 'saga') yon = 'Sağ';
     }
+    durum.hareketDurumu = hareket;
+    durum.yonDurumu = yon;
 
-    if (durum.testAktif && durum.oncekiRobot && durum.pikselBasinaMetre) {
-      const dPx = mesafe(durum.robot, durum.oncekiRobot);
-      const dM = dPx * durum.pikselBasinaMetre;
-      const hizMps = dt > 0 ? dM / dt : 0;
-
-      if (dPx > 1.2) {
-        durum.alinanYolM += dM;
-        durum.iz.push({ x: durum.robot.x, y: durum.robot.y });
+    if (durum.testAktif) {
+      const ppm = durum.pikselBasinaMetre ? 1 / durum.pikselBasinaMetre : rb.pxBoyut / (durum.etiketMm / 1000);
+      const simdiki = { x: rb.x, y: rb.y, X: k.X, Z: k.Z, ppm };
+      if (!durum.baslangicRobot) {
+        durum.baslangicRobot = simdiki;
+        durum.yolNokta = simdiki;
+      }
+      const adim = Math.hypot(k.X - durum.yolNokta.X, k.Z - durum.yolNokta.Z);
+      if (adim > 0.04) {
+        durum.alinanYolM += adim;
+        durum.yolNokta = simdiki;
+        durum.iz.push({ x: rb.x, y: rb.y });
         if (durum.iz.length > 260) durum.iz.shift();
       }
-      durum.netYolM = mesafe(durum.robot, durum.baslangicRobot) * durum.pikselBasinaMetre;
-
-      const dX = durum.robot.x - durum.oncekiRobot.x;
-      const dY = durum.robot.y - durum.oncekiRobot.y;
-      const aciDeg = Math.abs(aciFark(durum.robot.aci, durum.oncekiAci || 0)) * (180 / Math.PI);
-
-      if (durum.dustu || Math.abs(durum.egim) > 25) {
-        durum.hareketDurumu = 'Düştü';
-      } else if (Math.abs(durum.egim) > 7.0) {
-        durum.hareketDurumu = 'Toparlanıyor';
-      } else if (aciDeg > 2.2) {
-        durum.hareketDurumu = 'Dönüyor';
-        durum.yonDurumu = aciFark(durum.robot.aci, durum.oncekiAci || 0) > 0 ? 'Sağ' : 'Sol';
-      } else if (hizMps > 0.04 || dPx > 1.4) {
-        durum.hareketDurumu = 'Hareket ediyor';
-        if (Math.abs(dX) >= Math.abs(dY)) {
-          durum.yonDurumu = dX >= 0 ? 'İleri' : 'Geri';
-        } else {
-          durum.yonDurumu = dY < 0 ? 'Sol' : 'Sağ';
-        }
-      } else {
-        durum.hareketDurumu = 'Dengede';
-        if (durum.alinanYolM < 0.05) durum.yonDurumu = '–';
-      }
-
-      durum.oncekiRobot = { ...durum.robot };
-      durum.oncekiAci = durum.robot.aci;
+      durum.netYolM = Math.hypot(k.X - durum.baslangicRobot.X, k.Z - durum.baslangicRobot.Z);
+      durum.oncekiRobot = simdiki;
+      if (hareket === 'Hareket ediyor') durum.sonHareketS = durum.testSureS;
     }
 
-    if (durum.kutu && durum.robot) {
-      const mPx = mesafe(durum.robot, durum.kutu);
-      const ref = durum.kutuIlkMesafePx || mPx;
-      if (durum.testAktif && mPx > ref + 34) {
-        durum.kutuDustu = true;
-      }
-      durum.sonKutuMesafeM = durum.pikselBasinaMetre ? mPx * durum.pikselBasinaMetre : null;
+    // Uzaklık robot etiketinin boyuna oranlanır, kameraya yaklaşmak düşme sayılmaz
+    if (durum.testAktif && durum.kutu && durum.kutu.sonMs === rb.sonMs) {
+      const oran = mesafe(rb, durum.kutu) / rb.pxBoyut;
+      if (durum.kutuIlkOran === null) durum.kutuIlkOran = oran;
+      else if (oran > durum.kutuIlkOran + 0.9) durum.kutuDustu = true;
+    }
+  }
+
+  // Gerçek testte her karede: kopma, eldiven komutu, robot konumu, şarj başlangıcı
+  function gercekTestIzle() {
+    if (!durum.testAktif || durum.kaynak === 'sim') return;
+    const simdi = Date.now();
+    const kopma = (simdi - Math.max(durum.sonPaketMs, durum.testBaslangicMs)) / 1000;
+    if (kopma > durum.maxKopmaS) durum.maxKopmaS = kopma;
+    if (durum.bagli) durum.gorulenKomutlar.add(durum.eldivenKomut);
+
+    const t = (simdi - durum.testBaslangicMs) / 1000;
+    const g = durum.konumGecmisi;
+    if (durum.robot && simdi - durum.robot.sonMs < 500 && durum.robot.sonMs !== durum.sonKonumMs) {
+      durum.sonKonumMs = durum.robot.sonMs;
+      g.push({ t, x: durum.robot.x, y: durum.robot.y, boyut: durum.robot.pxBoyut });
     }
 
-    // Kopma süresi izle
-    if (durum.testAktif && durum.baglantiTipi !== 'sim' && durum.sonPaketMs > 0) {
-      const kopma = (Date.now() - durum.sonPaketMs) / 1000;
-      if (kopma > durum.maxKopmaS) durum.maxKopmaS = kopma;
+    const sarj = durum.sarjOluyor || durum.ledAcik;
+    if (!sarj) { durum.sarjKapaliGoruldu = true; return; }
+    if (durum.sarjBaslamaS !== null || !durum.sarjKapaliGoruldu) return;
+    const son = g[g.length - 1];
+    if (!son || t - son.t > 2) return; // robot görünmüyorsa süre ölçülemez
+    let varis = 0;
+    for (let i = g.length - 1; i >= 0; i--) {
+      if (mesafe(g[i], son) > son.boyut * 1.2) { varis = g[i + 1].t; break; }
     }
+    durum.sarjBaslamaS = t - varis;
+    durum.sarjTespitS = t;
+    durum.olaylar.push({ t: Number(t.toFixed(2)), olay: 'sarj_basladi', varis: Number(varis.toFixed(2)) });
+  }
+
+  // Şartname: uygulama bitiş koşulunu kendisi de algılayabilmeli
+  function otomatikBitir() {
+    if (!durum.testAktif || durum.kaynak !== 'kamera') return;
+    const t = durum.testSureS;
+    const g = durum.gorev;
+    const sarjBitti = durum.sarjTespitS !== null && t - durum.sarjTespitS >= 3;
+    const bitti = (g === 'statik' && t >= 30.5)
+      || (g === 'yon' && ((durum.netYolM >= 0.8 && durum.hareketDurumu === 'Statik denge' && t - durum.sonHareketS >= 3.5) || t >= 45))
+      || (g === 'sarj' && (sarjBitti || t >= 90))
+      || (g === 'butun' && (sarjBitti || t >= 300));
+    if (bitti) testiBitir();
+  }
+
+  // Kayıt görüntüsü: kamera + etiket çerçeveleri + ölçülen değerler
+  function kayitKaresiCiz() {
+    if (!durum.testAktif || durum.kaynak !== 'kamera' || !durum.kayitCv) return;
+    const cv = el('sahne');
+    const c = durum.kayitCv.getContext('2d');
+    const W = durum.kayitCv.width;
+    const H = durum.kayitCv.height;
+    c.drawImage(el('videoKaynak'), 0, 0, W, H);
+    c.drawImage(cv, 0, 0, W, H);
+    c.fillStyle = 'rgba(0,0,0,0.65)';
+    c.fillRect(0, 0, W, 34);
+    c.fillStyle = '#fff';
+    c.font = '600 18px system-ui, sans-serif';
+    const sarj = durum.sarjOluyor || durum.ledAcik ? 'şarj var' : 'şarj yok';
+    c.fillText(`${GOREV_BILGI[durum.gorev].ad}  ${bicim(durum.testSureS, 1)} s  eğim ${bicim(durum.egim, 1)}°  ${sarj}  ${durum.hareketDurumu} ${durum.yonDurumu}  yol ${bicim(durum.netYolM, 2)} m  ${new Date().toLocaleString('tr-TR')}`, 10, 23, W - 20);
   }
 
   // --- HUD ve sahne çizimi ---
@@ -1240,117 +1363,10 @@
 
     ctx.clearRect(0, 0, W, H);
 
-    if (durum.kaynak === 'kamera') {
-      const v = el('videoKaynak');
-      if (v.readyState >= 2) {
-        const vw = v.videoWidth;
-        const vh = v.videoHeight;
-        const oran = Math.max(W / vw, H / vh);
-        const dw = vw * oran;
-        const dh = vh * oran;
-        ctx.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
-      }
-    } else if (durum.kaynak === 'sim') {
-      // Sakin stüdyo zemini
-      const gr = ctx.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, '#1e2126');
-      gr.addColorStop(0.66, '#262a31');
-      gr.addColorStop(0.661, '#31353d');
-      gr.addColorStop(1, '#23262c');
-      ctx.fillStyle = gr;
-      ctx.fillRect(0, 0, W, H);
-
-      // Perspektif zemin çizgileri
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-      ctx.lineWidth = 1;
-      for (let x = 80; x < W; x += 70) {
-        ctx.beginPath();
-        ctx.moveTo(x, H * 0.66);
-        ctx.lineTo((x - W / 2) * 1.45 + W / 2, H);
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(0, H * 0.66);
-      ctx.lineTo(W, H * 0.66);
-      ctx.stroke();
-
-      // İstasyon gövdesi + şarj LED'i
-      const ix = 842;
-      const iy = 290;
-      ctx.fillStyle = '#3b414c';
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(ix - 30, iy - 68, 72, 134, 8);
-      ctx.fill();
-      ctx.stroke();
-      arucoCiz(ctx, ID_ISTASYON, ix + 6, iy + 22, 42, 0);
-
-      // Şarj LED'i
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(ix, iy - 24, 9, 0, Math.PI * 2);
-      ctx.fillStyle = durum.ledAcik ? '#49d17f' : '#26302a';
-      ctx.fill();
-      if (durum.ledAcik) {
-        ctx.shadowColor = '#49d17f';
-        ctx.shadowBlur = 18;
-        ctx.beginPath();
-        ctx.arc(ix, iy - 24, 7, 0, Math.PI * 2);
-        ctx.fillStyle = '#9ef3be';
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Simüle robot + tekerlekler + kutu
-      if (durum.robot) {
-        const r = durum.robot;
-        const egRad = durum.egim * Math.PI / 180;
-        ctx.save();
-        ctx.translate(r.x, r.y + 42);
-        ctx.rotate(egRad * 0.7);
-        // Gövde
-        ctx.fillStyle = '#d9d5cc';
-        ctx.strokeStyle = '#181a1d';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-24, -104, 48, 92, 7);
-        ctx.fill();
-        ctx.stroke();
-        // ArUco (robot)
-        arucoCiz(ctx, ID_ROBOT, 0, -48, 40, 0);
-        // Teker
-        ctx.fillStyle = '#17191c';
-        ctx.beginPath();
-        ctx.arc(0, 0, 26, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#d9b54a';
-        ctx.beginPath();
-        ctx.arc(0, 0, 14, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-      if (durum.kutu) {
-        const k = durum.kutu;
-        ctx.save();
-        ctx.translate(k.x, k.y);
-        ctx.rotate(k.aci);
-        ctx.fillStyle = '#f8f7f4';
-        ctx.strokeStyle = durum.kutuDustu ? '#d9534f' : '#245a8a';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-22, -16, 44, 32, 4);
-        ctx.fill();
-        ctx.stroke();
-        arucoCiz(ctx, ID_KUTU, 0, 0, 24, 0);
-        ctx.restore();
-      }
-    }
-
     // --- AR ölçüm katmanı (kamerada ve simülasyonda videoya gömülü!) ---
-    if (durum.baslangicRobot && durum.pikselBasinaMetre && (durum.gorev === 'yon' || durum.gorev === 'butun')) {
-      const mPx = 1 / durum.pikselBasinaMetre;
-      const yon = durum.gorev === 'yon' && durum.beklenenYon === 'geri' ? -1 : 1;
+    if (durum.baslangicRobot && durum.gorev === 'yon') {
+      const mPx = durum.baslangicRobot.ppm;
+      const yon = onIsaret() * (durum.beklenenYon === 'geri' ? -1 : 1);
       const x0 = durum.baslangicRobot.x;
       const x08 = x0 + yon * mPx * 0.8;
       const x12 = x0 + yon * mPx * 1.2;
@@ -1402,8 +1418,9 @@
     function arucoCerceveCiz(m, renk, ad) {
       if (!m || !m.koseler || m.koseler.length < 4) return;
       ctx.save();
+      const olcek = Math.max(1, W / (cv.clientWidth || W)); // küçük ekranda yazıyı büyüt
       ctx.strokeStyle = renk;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2 * olcek;
       ctx.beginPath();
       ctx.moveTo(m.koseler[0].x, m.koseler[0].y);
       for (let i = 1; i < 4; i++) ctx.lineTo(m.koseler[i].x, m.koseler[i].y);
@@ -1416,23 +1433,16 @@
       ctx.arc(m.x, m.y, 4, 0, Math.PI * 2);
       ctx.fill();
 
-      // Etiket + x, y, z kutusu
-      const ust = `${ad} (ID ${m.id})`;
-      const alt = `x:${bicim(m.xM || 0, 2)}  y:${bicim(m.yM || 0, 2)}  z:${bicim(m.zM || 0, 2)} m`;
-      ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
-      const wTxt = Math.max(ctx.measureText(ust).width, ctx.measureText(alt).width) + 14;
-      const bx = Math.max(6, Math.min(W - wTxt - 6, m.x - wTxt / 2));
-      const by = Math.max(6, m.y - (m.pxBoyut / 2) - 42);
-      ctx.fillStyle = 'rgba(20, 21, 23, 0.88)';
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(bx, by, wTxt, 38, 6);
-      else ctx.rect(bx, by, wTxt, 38);
-      ctx.fill();
+      // Etiket adı ve kameraya uzaklığı
+      const yazi = `${ad} ${bicim(m.zM || 0, 1)} m`;
+      ctx.font = `600 ${Math.round(11 * olcek)}px system-ui, sans-serif`;
+      const wTxt = ctx.measureText(yazi).width + 8 * olcek;
+      const bx = Math.max(4, Math.min(W - wTxt - 4, m.x - wTxt / 2));
+      const by = Math.max(4, m.y - (m.pxBoyut / 2) - 22 * olcek);
+      ctx.fillStyle = 'rgba(20, 21, 23, 0.85)';
+      ctx.fillRect(bx, by, wTxt, 16 * olcek);
       ctx.fillStyle = renk;
-      ctx.fillText(ust, bx + 7, by + 14);
-      ctx.fillStyle = '#f4f3f0';
-      ctx.font = '500 11px ui-sans-serif, system-ui, sans-serif';
-      ctx.fillText(alt, bx + 7, by + 29);
+      ctx.fillText(yazi, bx + 4 * olcek, by + 12 * olcek);
       ctx.restore();
     }
 
@@ -1465,49 +1475,6 @@
       ctx.restore();
     }
 
-    // Minimal eğim ufuk göstergesi (sağ alt)
-    if (durum.bagli) {
-      const gx = W - 78;
-      const gy = H - 68;
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.fillStyle = 'rgba(20, 21, 23, 0.62)';
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(0, 0, 38, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Sabit +10 / -10 derece çizgileri
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-      [-10, 10].forEach((d) => {
-        ctx.save();
-        ctx.rotate(d * Math.PI / 180);
-        ctx.beginPath();
-        ctx.moveTo(-30, 0); ctx.lineTo(-22, 0);
-        ctx.moveTo(22, 0); ctx.lineTo(30, 0);
-        ctx.stroke();
-        ctx.restore();
-      });
-
-      // Canlı eğim çizgisi
-      const aci = Math.max(-35, Math.min(35, durum.egim)) * Math.PI / 180;
-      ctx.rotate(aci);
-      ctx.strokeStyle = Math.abs(durum.egim) > 10 ? '#f0867f' : '#8fd9ae';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(-24, 0);
-      ctx.lineTo(24, 0);
-      ctx.stroke();
-      ctx.restore();
-
-      ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
-      ctx.fillStyle = '#f4f3f0';
-      ctx.textAlign = 'center';
-      ctx.fillText(`${bicim(durum.egim, 1)}°`, gx, gy + 50);
-      ctx.textAlign = 'left';
-    }
   }
 
   function egimGrafigiCiz() {
@@ -1632,26 +1599,23 @@
 
   function yanPanelGuncelle() {
     const hedefSure = GOREV_BILGI[durum.gorev].sure || 30;
+    el('gorevEtiket').textContent = GOREV_BILGI[durum.gorev].ad;
     el('cSure').textContent = durum.kaynak === 'sim'
       ? `${bicim(durum.testSureS, 1)} / ${hedefSure} s`
       : `${bicim(durum.testSureS, 1)} s`;
     const dolgu = el('ilerlemeDolgu');
     if (dolgu) {
-      const yuzde = durum.kaynak === 'sim'
-        ? Math.min(100, (durum.testSureS / hedefSure) * 100)
-        : 0;
+      const hedef = durum.kaynak === 'sim' ? hedefSure : (durum.gorev === 'statik' ? 30 : 0);
+      const yuzde = hedef ? Math.min(100, (durum.testSureS / hedef) * 100) : 0;
       dolgu.style.width = `${yuzde}%`;
     }
     el('kayitSure').textContent = saatStr(durum.testSureS);
-    el('cHareket').textContent = durum.hareketDurumu;
-    el('cYon').textContent = durum.yonDurumu;
-    el('cYol').textContent = durum.pikselBasinaMetre ? `${bicim(durum.alinanYolM, 2)} m` : '–';
-    el('cNet').textContent = durum.pikselBasinaMetre ? `${bicim(durum.netYolM, 2)} m` : '–';
-    el('cKutu').textContent = durum.kutuDustu ? 'Düştü' : (durum.kutu ? 'Sabit' : 'Görünmüyor');
-    el('cKutu').style.color = durum.kutuDustu ? 'var(--kotu)' : (durum.kutu ? 'var(--iyi)' : '');
-    const sarjAktif = durum.sarjOluyor || durum.ledAcik;
-    el('cLed').textContent = durum.ledNokta || durum.bagli ? (sarjAktif ? (durum.sarjBaslamaS !== null ? `Açık (${bicim(durum.sarjBaslamaS, 1)} s)` : 'Açık') : 'Kapalı') : '–';
-
+    let uzaklik = '';
+    if (durum.testAktif || durum.testSureS > 0) uzaklik = `Yol ${bicim(durum.netYolM, 2)} m`;
+    else if (durum.kaynak === 'kamera' && durum.robot) uzaklik = `Robot ${bicim(durum.robot.zM, 1)} m uzakta`;
+    else if (durum.kaynak === 'kamera') uzaklik = 'Robot etiketi aranıyor';
+    el('cNet').textContent = uzaklik;
+    el('cKutu').textContent = durum.kutuDustu ? 'Kutu düştü' : (durum.kutu ? 'Kutu yerinde' : '');
     el('rozetHareket').textContent = durum.hareketDurumu;
     el('rozetYon').textContent = durum.yonDurumu === '–' ? 'Yön –' : `Yön: ${durum.yonDurumu}`;
 
@@ -1682,15 +1646,8 @@
     // Eldiven paneli
     const komutAd = { dur: 'Dur', ileri: 'İleri', geri: 'Geri', sola: 'Sola', saga: 'Sağa' };
     const k = durum.eldivenKomut || 'dur';
-    el('eKomut').textContent = komutAd[k] || 'Dur';
-    el('eKomut').classList.toggle('aktif', k !== 'dur');
-    el('ekDur').classList.toggle('aktif', k === 'dur');
-    el('ekIleri').classList.toggle('aktif', k === 'ileri');
-    el('ekGeri').classList.toggle('aktif', k === 'geri');
-    el('ekSola').classList.toggle('aktif', k === 'sola');
-    el('ekSaga').classList.toggle('aktif', k === 'saga');
+    el('eKomut').textContent = durum.eldivenPaketNo > 0 ? (komutAd[k] || 'Dur') : '–';
     el('eAcilar').textContent = `${Math.round(durum.eldivenPitch)}° / ${Math.round(durum.eldivenRoll)}°`;
-    if (el('ePaket')) el('ePaket').textContent = durum.eldivenPaketNo > 0 ? `#${durum.eldivenPaketNo}` : '–';
     el('eSinyal').textContent = durum.eldivenPaketNo > 0 ? 'Bağlı' : 'Bekleniyor';
     eldivenPadCiz();
 
@@ -1706,15 +1663,28 @@
       simGuncelle(dt);
     } else if (durum.kaynak === 'kamera') {
       const v = el('videoKaynak');
-      if (v.readyState >= 2 && v.currentTime !== durum.sonVideoZaman) {
-        durum.sonVideoZaman = v.currentTime;
-        arucoAlgila(v, el('sahne').width, el('sahne').height);
-        if (durum.testAktif) {
-          durum.testSureS = (Date.now() - durum.testBaslangicMs) / 1000;
+      if (v.readyState >= 2 && v.videoWidth) {
+        const c = el('sahne');
+        const olcek = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+        const cw = Math.round(v.videoWidth * olcek);
+        const ch = Math.round(v.videoHeight * olcek);
+        if (c.width !== cw || c.height !== ch) {
+          c.width = cw;
+          c.height = ch;
+          durum.ledNokta = null;
+          durum.pikselBasinaMetre = null;
         }
-        metrikleriGuncelle(dt);
+        if (durum.testAktif) durum.testSureS = (Date.now() - durum.testBaslangicMs) / 1000;
+        if (v.currentTime !== durum.sonVideoZaman) {
+          durum.sonVideoZaman = v.currentTime;
+          ledOku(v);
+          kareGonder(v);
+        }
       }
+      gercekTestIzle();
       sahneCiz();
+      kayitKaresiCiz();
+      otomatikBitir();
     }
 
     yanPanelGuncelle();
@@ -1734,7 +1704,17 @@
     durum.netYolM = 0;
     durum.baslangicRobot = null;
     durum.oncekiRobot = null;
-    durum.kutuIlkMesafePx = null;
+    durum.kutuIlkOran = null;
+    durum.kutuGoruldu = false;
+    durum.yolNokta = null;
+    durum.pencere = [];
+    durum.iz3 = [];
+    durum.sonHareketS = 0;
+    durum.robotGorulenKare = 0;
+    durum.testKare = 0;
+    durum.sarjTespitS = null;
+    durum.sonKonumMs = 0;
+    durum.konumGecmisi = [];
     durum.kutuDustu = false;
     durum.simState.kutuDustu = false;
     durum.simState.kutuYerde = null;
@@ -1749,6 +1729,13 @@
   // --- Test başlat / bitir / otomatik değerlendirme ---
   function testiBaslat() {
     if (!durum.kaynak) return;
+    if (durum.kaynak === 'kamera') {
+      if (!durum.robot) { ipucuGoster('Robot etiketi görünmüyor, kadraja al'); return; }
+      if ((durum.gorev === 'sarj' || durum.gorev === 'butun') && !durum.ledNokta) {
+        ipucuGoster('Önce "LED seç" ile istasyondaki sönük LED’e dokun'); return;
+      }
+    }
+    ipucuGoster('');
     izTemizle();
     durum.testAktif = true;
     durum.simDonmus = false;
@@ -1761,6 +1748,17 @@
     durum.sarjBaslamaS = null;
     durum.maxEgimDeg = 0;
     durum.toparlanmaGoruldu = false;
+    durum.durtmeGoruldu = false;
+    durum.testteDustu = false;
+    durum.testteVeri = false;
+    durum.sarjKapaliGoruldu = false;
+    durum.pkSifirlandi = false;
+    if (durum.baglantiTipi === 'wifi') {
+      // Robotun tepe eğim sayacını sıfırla, önceki denemeler bu teste karışmasın
+      robotFetch(`${durum.wifiUrl.replace(/\/+$/, '')}/api/cmd?c=pk0`, 1500)
+        .then(() => { durum.pkSifirlandi = true; })
+        .catch(() => {});
+    }
     durum.olaylar = [{ t: 0, olay: 'test_basladi', gorev: durum.gorev }];
     durum.testSonuc = null;
     durum.hareketDurumu = 'Dengede';
@@ -1770,7 +1768,13 @@
     // Video kaydı (3B simülasyonda WebGL canvas, kamerada 2D HUD canvas)
     durum.kayitParcalari = [];
     try {
-      const hedefCv = (durum.kaynak === 'sim' && durum.sim3d) ? durum.sim3d.canvas : el('sahne');
+      let hedefCv = durum.sim3d && durum.sim3d.canvas;
+      if (durum.kaynak === 'kamera') {
+        if (!durum.kayitCv) durum.kayitCv = document.createElement('canvas');
+        durum.kayitCv.width = el('sahne').width;
+        durum.kayitCv.height = el('sahne').height;
+        hedefCv = durum.kayitCv;
+      }
       const st = hedefCv.captureStream(25);
       const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
       const mr = new MediaRecorder(st, { mimeType: mime });
@@ -1787,31 +1791,41 @@
   function degerlendir() {
     const g = durum.gorev;
     const olcutler = [];
-    const baglantiTamam = durum.baglantiTipi === 'sim' || durum.maxKopmaS <= 2.0;
+    const baglantiTamam = durum.testteVeri && durum.maxKopmaS <= 2.0;
 
     if (durum.baglantiTipi !== 'sim') {
       olcutler.push({
         ad: 'Kablosuz bağlantı (≤ 2 s kopma)',
-        deger: `${bicim(durum.maxKopmaS, 1)} s`,
+        deger: durum.testteVeri ? `${bicim(durum.maxKopmaS, 1)} s` : 'Robottan veri gelmedi',
         tamam: baglantiTamam,
       });
     }
 
     if (g === 'statik') {
-      const sureTamam = durum.testSureS >= 28.0;
-      const dengeTamam = !durum.dustu && durum.maxEgimDeg < 15;
+      const sureTamam = durum.testSureS >= 30.0;
+      const veriVar = durum.baglantiTipi === 'sim' || durum.testteVeri;
+      const dengeTamam = veriVar && !durum.testteDustu && durum.maxEgimDeg < 15;
+      if (durum.kaynak === 'kamera') {
+        const oran = durum.testKare ? durum.robotGorulenKare / durum.testKare : 0;
+        olcutler.push({ ad: 'Robot kamerada izlendi', deger: `%${Math.round(oran * 100)}`, tamam: oran >= 0.5 });
+      }
       olcutler.push({ ad: 'Süre (≥ 30 s)', deger: `${bicim(durum.testSureS, 1)} s`, tamam: sureTamam });
       olcutler.push({ ad: 'Devrilmeden denge', deger: `tepe ${bicim(durum.maxEgimDeg, 1)}°`, tamam: dengeTamam });
-      olcutler.push({ ad: '±10° toparlanma', deger: durum.toparlanmaGoruldu ? 'Toparlandı' : 'Test edilmedi', tamam: durum.toparlanmaGoruldu || durum.baglantiTipi !== 'sim' });
+      olcutler.push({ ad: '±10° toparlanma', deger: durum.toparlanmaGoruldu ? 'Toparlandı' : 'Denenmedi', bilgi: true });
     } else if (g === 'yon') {
-      const mesafeTamam = durum.alinanYolM >= 0.8 && durum.alinanYolM <= 2.4;
+      // Simülasyon gidiş-dönüş yapar, gerçek testte tek yönde 0,8–1,2 m istenir
+      const yol = durum.kaynak === 'sim' ? durum.alinanYolM : durum.netYolM;
+      const mesafeTamam = yol >= 0.8 && yol <= (durum.kaynak === 'sim' ? 2.4 : 1.2);
+      const sonKonum = durum.oncekiRobot;
       const yonTamam = durum.kaynak === 'sim'
         ? (durum.gorulenKomutlar.has('ileri') && durum.gorulenKomutlar.has('geri'))
-        : ((durum.baslangicRobot && durum.robot ? ((durum.robot.x - durum.baslangicRobot.x) >= 0 ? 'ileri' : 'geri') : '') === durum.beklenenYon);
-      olcutler.push({ ad: 'Kat edilen mesafe', deger: `${bicim(durum.alinanYolM, 2)} m`, tamam: mesafeTamam });
+        : (durum.netYolM >= 0.2 && Boolean(sonKonum)
+          && Math.abs(sonKonum.X - durum.baslangicRobot.X) >= 0.5 * durum.netYolM
+          && (Math.sign(sonKonum.X - durum.baslangicRobot.X) === onIsaret() ? 'ileri' : 'geri') === durum.beklenenYon);
+      olcutler.push({ ad: durum.kaynak === 'sim' ? 'Gidiş-dönüş yolu' : 'Kat edilen mesafe (0,8–1,2 m)', deger: `${bicim(yol, 2)} m`, tamam: mesafeTamam });
       olcutler.push({ ad: 'İleri/geri yön kontrolü', deger: yonTamam ? 'Doğru' : 'Eksik', tamam: yonTamam });
     } else if (g === 'sarj') {
-      const sarjSure = durum.sarjBaslamaS !== null ? (durum.simDockAn !== null ? durum.sarjBaslamaS : durum.sarjBaslamaS) : null;
+      const sarjSure = durum.sarjBaslamaS;
       const sarjTamam = sarjSure !== null && sarjSure <= 5.0;
       olcutler.push({
         ad: 'İlk şarj başlangıcı (≤ 5 s)',
@@ -1831,23 +1845,23 @@
         });
       }
     } else if (g === 'butun') {
-      const kutuTamam = !durum.kutuDustu;
-      const yolTamam = durum.alinanYolM >= 1.2;
+      const kutuGorulmedi = durum.kaynak !== 'sim' && !durum.kutuGoruldu;
+      const kutuTamam = !durum.kutuDustu && !kutuGorulmedi;
+      const yolTamam = durum.alinanYolM >= 0.8;
       const komutSayi = durum.gorulenKomutlar.size;
-      const komutTamam = durum.kaynak !== 'sim' || komutSayi >= 5;
       const sarjSure = durum.sarjBaslamaS !== null && durum.simDockAn !== null
         ? Math.max(0.1, durum.sarjBaslamaS - durum.simDockAn)
         : durum.sarjBaslamaS;
       const sarjTamam = sarjSure !== null && sarjSure <= 5.0;
-      const egimTamam = durum.maxEgimDeg < 12.0;
-      olcutler.push({ ad: 'İlaç kutusu düşmedi', deger: kutuTamam ? 'Sabit' : 'Düştü', tamam: kutuTamam });
-      olcutler.push({ ad: 'Toplam görev yolu (≥ 1,2 m)', deger: `${bicim(durum.alinanYolM, 2)} m`, tamam: yolTamam });
-      olcutler.push({ ad: 'Eldiven komutları (5/5)', deger: `${komutSayi}/5 komut`, tamam: komutTamam });
+      const egimTamam = (durum.baglantiTipi === 'sim' || durum.testteVeri) && !durum.testteDustu && durum.maxEgimDeg < 15;
+      olcutler.push({ ad: 'İlaç kutusu düşmedi', deger: durum.kutuDustu ? 'Düştü' : (kutuGorulmedi ? 'Görülmedi' : 'Sabit'), tamam: kutuTamam });
+      olcutler.push({ ad: 'Toplam görev yolu (≥ 0,8 m)', deger: `${bicim(durum.alinanYolM, 2)} m`, tamam: yolTamam });
+      olcutler.push({ ad: 'Eldiven komutları (5/5)', deger: `${komutSayi}/5 komut`, bilgi: true });
       olcutler.push({ ad: 'Şarj başlangıcı (≤ 5 s)', deger: sarjSure !== null ? `${bicim(sarjSure, 1)} s` : 'Başlamadı', tamam: sarjTamam });
-      olcutler.push({ ad: 'Denge güvenliği (< 12°)', deger: `tepe ${bicim(durum.maxEgimDeg, 1)}°`, tamam: egimTamam });
+      olcutler.push({ ad: 'Robot devrilmedi', deger: `tepe ${bicim(durum.maxEgimDeg, 1)}°`, tamam: egimTamam });
     }
 
-    const gecti = olcutler.every((o) => o.tamam);
+    const gecti = olcutler.every((o) => o.bilgi || o.tamam);
     return { gecti, olcutler };
   }
 
@@ -1886,6 +1900,7 @@
       maxEgimDeg: Number(durum.maxEgimDeg.toFixed(2)),
       gecti: sonuc.gecti,
       olcutler: sonuc.olcutler,
+      videoOzet: sonuc.videoOzet || null,
       oncekiOzet,
     };
     const ozet = await sha256(JSON.stringify(govde));
@@ -1971,6 +1986,7 @@
 
   async function testiBitir() {
     if (!durum.testAktif) return;
+    gercekTestIzle();
     durum.testAktif = false;
     durum.simDonmus = durum.kaynak === 'sim';
     durum.testBitisMs = Date.now();
@@ -1988,19 +2004,20 @@
     if (durum.kayitParcalari.length === 0) {
       el('btnVideoIndir').hidden = true;
     }
-    if (durum.mediaRecorder && durum.mediaRecorder.state !== 'inactive') {
-      durum.mediaRecorder.onstop = () => {
+    const mr = durum.mediaRecorder;
+    if (mr && mr.state !== 'inactive') {
+      await new Promise((bitti) => { mr.onstop = bitti; mr.stop(); });
+      if (durum.kayitParcalari.length) {
+        const blob = new Blob(durum.kayitParcalari, { type: 'video/webm' });
+        const ozet = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+        tamSonuc.videoOzet = Array.from(new Uint8Array(ozet)).map((b) => b.toString(16).padStart(2, '0')).join('');
         if (durum.sonVideoUrl) URL.revokeObjectURL(durum.sonVideoUrl);
-        if (durum.kayitParcalari.length) {
-          const blob = new Blob(durum.kayitParcalari, { type: 'video/webm' });
-          durum.sonVideoUrl = URL.createObjectURL(blob);
-          const a = el('btnVideoIndir');
-          a.href = durum.sonVideoUrl;
-          a.download = `cdtp_${durum.gorev}_${Date.now()}.webm`;
-          a.hidden = false;
-        }
-      };
-      durum.mediaRecorder.stop();
+        durum.sonVideoUrl = URL.createObjectURL(blob);
+        const a = el('btnVideoIndir');
+        a.href = durum.sonVideoUrl;
+        a.download = `cdtp_${tamSonuc.gorev}_${Date.now()}.webm`;
+        a.hidden = false;
+      }
     }
 
     const kayit = await kayitEkle(tamSonuc);
@@ -2018,8 +2035,8 @@
     ul.innerHTML = '';
     tamSonuc.olcutler.forEach((o) => {
       const li = document.createElement('li');
-      li.className = o.tamam ? 'tamam' : 'eksik';
-      li.innerHTML = `<span>${o.tamam ? '✓' : '✗'} ${o.ad}</span><strong>${o.deger}</strong>`;
+      li.className = o.bilgi ? 'bilgi' : (o.tamam ? 'tamam' : 'eksik');
+      li.innerHTML = `<span>${o.bilgi ? '•' : (o.tamam ? '✓' : '✗')} ${o.ad}</span><strong>${o.deger}</strong>`;
       ul.appendChild(li);
     });
     el('sonucOzet').textContent = `SHA-256: ${kayit.ozet}`;
@@ -2033,9 +2050,15 @@
     el('btnSim').addEventListener('click', simulasyonBaslat);
 
     el('btnBle').addEventListener('click', bleBaglan);
-    el('btnWifi').addEventListener('click', () => {
-      el('wifiSatir').hidden = !el('wifiSatir').hidden;
-    });
+    const menu = el('menuDialog');
+    el('btnWifi').addEventListener('click', () => { wifiBaglan(); menu.close(); });
+    ['btnMenu', 'btnBaglanti', 'btnBosBaglan'].forEach((id) => el(id).addEventListener('click', () => menu.showModal()));
+    el('btnMenuKapat').addEventListener('click', () => menu.close());
+    ['btnKamera', 'btnSim', 'btnKalib', 'btnBle', 'btnWifiBaglan'].forEach((id) => el(id).addEventListener('click', () => menu.close()));
+    el('btnSensor').addEventListener('click', () => { el('sensorPanel').hidden = !el('sensorPanel').hidden; });
+    el('btnSonucKapat').addEventListener('click', () => { el('sonucKart').hidden = true; });
+    el('onYonu').value = localStorage.getItem('cdtp_on_yonu') || 'sag';
+    el('onYonu').addEventListener('change', () => localStorage.setItem('cdtp_on_yonu', el('onYonu').value));
     el('btnWifiBaglan').addEventListener('click', wifiBaglan);
 
     el('btnBasla').addEventListener('click', testiBaslat);
@@ -2052,7 +2075,8 @@
         el('gorevListe').querySelectorAll('.gorev-secim').forEach((b) => b.classList.remove('aktif'));
         btn.classList.add('aktif');
         durum.gorev = btn.dataset.gorev;
-        el('gorevEtiket').textContent = GOREV_BILGI[durum.gorev].ad;
+        el('sonucKart').hidden = true;
+        ipucuGoster('');
         el('yonSecimi').hidden = durum.gorev !== 'yon';
         durum.simDonmus = false;
         durum.simDuraklat = false;
@@ -2076,11 +2100,9 @@
     });
 
     el('btnKalib').addEventListener('click', () => {
-      if (!durum.kaynak) return;
+      if (durum.kaynak !== 'kamera') return;
       durum.kalibModu = 'kalib1';
       durum.kalibNokta1 = null;
-      el('btnKalib').classList.add('secili');
-      el('btnLedSec').classList.remove('secili');
       ipucuGoster('Yerdeki 1 m şeridin ilk ucuna dokun');
     });
 
@@ -2088,11 +2110,9 @@
       if (!durum.kaynak) return;
       durum.kalibModu = 'led';
       el('btnLedSec').classList.add('secili');
-      el('btnKalib').classList.remove('secili');
-      ipucuGoster('İstasyondaki şarj LED noktasına dokun');
+      ipucuGoster('İstasyondaki sönük şarj LED’ine dokun');
     });
 
-    el('btnIzTemizle').addEventListener('click', izTemizle);
     el('etiketMm').addEventListener('change', (e) => {
       const v = Math.max(20, Math.min(200, Number(e.target.value) || 60));
       durum.etiketMm = v;
@@ -2107,7 +2127,6 @@
       el('etiketDialog').showModal();
     });
     el('btnModalKapat').addEventListener('click', () => el('etiketDialog').close());
-    el('btnYazdir').addEventListener('click', () => window.print());
 
     el('simHizGrup').querySelectorAll('.hap').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2170,8 +2189,10 @@
     if (!durum.kalibModu) return;
     const cv = el('sahne');
     const r = cv.getBoundingClientRect();
-    const x = (ev.clientX - r.left) * (cv.width / r.width);
-    const y = (ev.clientY - r.top) * (cv.height / r.height);
+    // Görüntü ekrana oranı korunarak sığdırılıyor, kenar boşluklarını hesaba kat
+    const olcek = Math.min(r.width / cv.width, r.height / cv.height);
+    const x = (ev.clientX - r.left - (r.width - cv.width * olcek) / 2) / olcek;
+    const y = (ev.clientY - r.top - (r.height - cv.height * olcek) / 2) / olcek;
 
     if (durum.kalibModu === 'kalib1') {
       durum.kalibNokta1 = { x, y };
@@ -2185,7 +2206,6 @@
       }
       durum.kalibNokta1 = null;
       durum.kalibModu = null;
-      el('btnKalib').classList.remove('secili');
       ipucuGoster('');
     } else if (durum.kalibModu === 'led') {
       durum.ledNokta = { x, y, bazLuma: null };
@@ -2198,6 +2218,7 @@
   }
 
   olaylariBagla();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   egimGrafigiCiz();
   eldivenPadCiz();
   kayitListesiniCiz();
