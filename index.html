@@ -3,149 +3,137 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<title>ÇDTP Robot Değerlendirme</title>
+<meta name="theme-color" content="#f3f6f7">
+<title>ÇDTP Robot Hakemi</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="stil.css?v=7">
+<link rel="stylesheet" href="stil.css?v=8">
 </head>
 <body>
 
-<div class="uygulama">
-  <header class="ust">
-    <button class="baglanti" id="btnBaglanti"><span class="nokta" id="bagNokta"></span><span id="bagYazi">Bağlı değil</span></button>
-    <button class="degerler" id="btnSensor" aria-label="Sensör ayrıntıları">
-      <span>Eğim <strong id="tEgim">–</strong></span><span>Şarj <strong id="tSarj">–</strong></span>
-    </button>
-    <button class="dugme kucuk" id="btnMenu">Menü</button>
+<!-- ANA EKRAN -->
+<section class="ekran ana" id="ekranAna">
+  <header>
+    <h1>Robot hakemi</h1>
+    <button class="baglanti" id="anaBaglanti"></button>
   </header>
 
-  <main class="vizor" id="vizorKutu">
-    <video id="videoKaynak" playsinline muted autoplay></video>
-    <canvas id="sahne" width="1280" height="720"></canvas>
-    <div class="vizor-bos" id="sahneBos">
-      <p>Telefonu yan tut ve robotu yandan görecek şekilde sabitle.</p>
-      <button class="dugme ana" id="btnBosKamera">Kamerayı aç</button>
-      <button class="dugme" id="btnBosBaglan">Robota bağlan</button>
-    </div>
-    <div class="uyari" id="vizorIpucu" hidden></div>
-  <!-- SENSÖR AYRINTILARI -->
-  <aside class="sensor-panel" id="sensorPanel" hidden>
-    <div class="hud kutu">
-      <div class="satir"><span>Gövde eğimi</span><strong id="sEgim">–</strong></div>
-      <canvas id="egimGrafik" width="520" height="120"></canvas>
-      <div class="satir"><span>Tepe eğim</span><strong id="sTepe">0,0°</strong></div>
-      <div class="satir"><span>IR alıcılar</span><span class="ir-gozler"><span class="ir-goz" id="irSol">Sol</span><span class="ir-goz" id="irSag">Sağ</span></span></div>
-      <div class="satir"><span>Enkoder sol / sağ</span><strong id="sHiz">–</strong></div>
-      <div class="satir"><span>Motor sol</span><span class="pwm-ray"><i id="pwmSolBar"></i></span><b id="pwmSolVal">0</b></div>
-      <div class="satir"><span>Motor sağ</span><span class="pwm-ray"><i id="pwmSagBar"></i></span><b id="pwmSagVal">0</b></div>
-      <div class="satir"><span>Pil</span><strong id="sPil">–</strong></div>
-      <div class="satir"><span>Eldiven açısı</span><strong id="eAcilar">0° / 0°</strong></div>
-      <div class="satir"><span>Eldiven</span><strong id="eSinyal">Bekleniyor</strong></div>
-      <canvas id="eldivenPad" width="144" height="144"></canvas>
-      <div class="satir"><span>Karar</span><span id="sensorKarar">Bekleniyor</span></div>
-      <div class="satir"><span>Veri kaynağı</span><span id="sKaynak">–</span></div>
-    </div>
-  </aside>
+  <p class="soru">Hangi görevi ölçelim?</p>
+  <nav class="gorevler" id="gorevler">
+    <button data-gorev="denge"><b>Denge</b><span>30 saniye dik dursun</span></button>
+    <button data-gorev="yon"><b>Yön</b><span>1 metre gidip dursun</span></button>
+    <button data-gorev="sarj"><b>Şarj</b><span>5 saniyede şarj başlasın</span></button>
+    <button data-gorev="tam"><b>Tam görev</b><span>Kutuyu taşı, istasyona dön</span></button>
+  </nav>
 
-  <div class="vizor-kameralar" id="vizorKameralar" hidden>
-    <button type="button" class="kam-hap aktif" data-kam="capraz">Çapraz</button>
-    <button type="button" class="kam-hap" data-kam="ustten">Üstten</button>
-    <button type="button" class="kam-hap" data-kam="yakin">Takip</button>
+  <button class="dugme ikincil" id="btnDemo">Demo izle (robotsuz)</button>
+  <div class="alt-satir">
+    <button class="link" id="btnGecmis">Geçmiş sonuçlar</button>
+    <button class="link" id="btnYardim">Nasıl kullanılır</button>
+    <span class="surum">v8</span>
+  </div>
+</section>
+
+<!-- ÖLÇÜM EKRANI -->
+<section class="ekran olcum" id="ekranOlcum" hidden>
+  <header>
+    <button class="geri" id="btnGeri" aria-label="Görevlere dön">‹</button>
+    <h2 id="gorevAd">Denge</h2>
+    <button class="cip" id="btnSensor"><span id="egimCip">–</span></button>
+  </header>
+
+  <div class="sahne">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="katman" width="1280" height="720"></canvas>
+    <span class="rozet" id="hareket" hidden></span>
+    <span class="rozet demo" id="demoRozet" hidden>Demo</span>
+    <div class="sensor" id="sensor" hidden>
+      <canvas id="grafik" width="480" height="110"></canvas>
+      <dl>
+        <dt>Eğim</dt><dd id="sEgim">–</dd>
+        <dt>Şarj</dt><dd id="sSarj">–</dd>
+        <dt>Pil</dt><dd id="sPil">–</dd>
+        <dt>IR sol / sağ</dt><dd id="sIr">–</dd>
+        <dt>Motor sol / sağ</dt><dd id="sPwm">–</dd>
+        <dt>Eldiven</dt><dd id="sEldiven">–</dd>
+        <dt>Veri hızı</dt><dd id="sHz">–</dd>
+      </dl>
+    </div>
   </div>
 
-    <section class="sonuc-kart hud" id="sonucKart" hidden>
-      <div class="sonuc-bas">
-        <div class="karar" id="sonucKarar">–</div>
-        <button class="dugme kucuk" id="btnSonucKapat">Kapat</button>
-      </div>
-      <ul class="olcutler" id="sonucOlcutler"></ul>
-      <div class="sonuc-butonlar">
-        <a class="dugme kucuk" id="btnVideoIndir" download="cdtp_test.webm" hidden>Videoyu indir</a>
-        <button class="dugme kucuk" id="btnRaporIndir" hidden>Raporu indir</button>
-      </div>
-      <div class="ozet-iz" id="sonucOzet"></div>
-    </section>
-
-  </main>
-
-  <div class="alt">
-    <div class="durum" id="vizorUst" hidden><strong id="rozetHareket">Beklemede</strong><span id="rozetYon">Yön –</span><span id="cNet">–</span></div>
-    <div class="durum" id="vizorAsama" hidden></div>
-    <div class="yon-haplar" id="yonSecimi" hidden>
-      <button type="button" class="hap aktif" data-yon="ileri">İleri</button>
-      <button type="button" class="hap" data-yon="geri">Geri</button>
+  <div class="panel">
+    <p class="talimat" id="talimat" aria-live="polite"></p>
+    <ul class="hazirlik" id="hazirlik"></ul>
+    <div class="olcu" id="olcu" hidden>
+      <div class="olcu-sayi"><strong id="sayi">0</strong><span id="birim"></span></div>
+      <div class="cetvel"><i class="hedef" id="hedef"></i><i class="dolu" id="dolu"></i></div>
+      <div class="cetvel-ad"><span id="cetvelSol">0</span><span id="cetvelSag"></span></div>
     </div>
-    <div class="gorev-liste" id="gorevListe" role="radiogroup" aria-label="Görev">
-      <button class="gorev-secim aktif" data-gorev="statik" type="button">Denge</button>
-      <button class="gorev-secim" data-gorev="yon" type="button">Yön</button>
-      <button class="gorev-secim" data-gorev="sarj" type="button">Şarj</button>
-      <button class="gorev-secim" data-gorev="butun" type="button">Tam görev</button>
+    <div class="yon-ayar" id="yonAyar" hidden><button class="secim" id="btnYon"></button><button class="secim" id="btnOnYon"></button></div>
+    <div class="dugmeler">
+      <button class="dugme" id="btnBaslat">Testi başlat</button>
+      <button class="dugme dur" id="btnBitir" hidden>Testi bitir</button>
     </div>
-    <div class="ilerleme-ray"><div class="ilerleme-dolgu" id="ilerlemeDolgu"></div></div>
-    <div class="aksiyon">
-      <button class="dugme" id="btnLedSec" hidden>LED seç</button>
-      <button class="dugme ana buyuk" id="btnBasla" disabled>Testi başlat</button>
-      <button class="dugme dur buyuk" id="btnBitir" hidden>Testi bitir</button>
-      <button class="dugme" id="btnDuraklat" hidden>Duraklat</button>
-    </div>
-    <div class="alt-bilgi"><span><span id="gorevEtiket">Statik denge</span> · <span id="cSure">0,0 s</span></span><span id="rozetKayit" class="kayit" hidden>● <span id="kayitSure">00:00</span></span><span class="surum">v7</span></div>
   </div>
-</div>
 
-<dialog id="menuDialog" class="modal">
-  <div class="modal-bas"><h2>Menü <small class="surum">v7</small></h2><button class="dugme kucuk" id="btnMenuKapat">Kapat</button></div>
+  <div class="sonuc" id="sonuc" hidden>
+    <div class="sonuc-govde">
+      <p class="karar" id="karar"></p>
+      <p class="karar-alt" id="kararAlt"></p>
+      <ul id="olcutler"></ul>
+      <div class="indirler">
+        <a class="link" id="videoIndir" hidden>Videoyu indir</a>
+        <button class="link" id="raporIndir">Raporu indir</button>
+      </div>
+      <button class="dugme" id="btnTekrar">Tekrar dene</button>
+      <button class="dugme ikincil" id="btnGorevler">Görevlere dön</button>
+    </div>
+  </div>
+</section>
 
+<dialog id="demoSec">
+  <h3>Hangi görevi izleyelim?</h3>
+  <p>Robot ve istasyon çizimdir. Etiket okuma, ölçüm ve karar gerçek kamerayla aynı çalışır.</p>
+  <button class="dugme ikincil" data-gorev="denge">Denge, 30 saniye</button>
+  <button class="dugme ikincil" data-gorev="yon">Yön, 12 saniye</button>
+  <button class="dugme ikincil" data-gorev="sarj">Şarj, 11 saniye</button>
+  <button class="dugme ikincil" data-gorev="tam">Tam görev, 21 saniye</button>
+  <form method="dialog"><button class="link">Kapat</button></form>
+</dialog>
+
+<dialog id="baglanDialog">
+  <h3>Robota bağlan</h3>
+  <p>Önce telefonun Wi-Fi ayarından <b>BalanceBot</b> ağına gir (şifre 12345678). Sonra düğmeye bas. Chrome izin sorarsa <b>izin ver</b>.</p>
+  <button class="dugme" id="btnBaglan">Bağlan</button>
+  <p class="not" id="baglanNot"></p>
+  <details><summary>Robot adresi</summary><input id="adres" type="url" value="http://192.168.4.1" aria-label="Robot adresi"></details>
+  <form method="dialog"><button class="link">Kapat</button></form>
+</dialog>
+
+<dialog id="yardimDialog">
   <h3>Nasıl kullanılır</h3>
-  <ol class="adimlar">
-    <li>Telefonu <b>BalanceBot</b> Wi-Fi ağına bağla (şifre 12345678).</li>
-    <li>Aşağıdan <b>Robota bağlan</b>, sonra <b>Kamerayı aç</b>.</li>
+  <ol>
+    <li>Telefonu <b>BalanceBot</b> Wi-Fi ağına bağla.</li>
     <li>Telefonu yan tut, robotu yandan görecek şekilde sabitle.</li>
-    <li>Görevi seç. Şarj ve Tam görevde <b>LED seç</b> deyip sönük LED'e dokun.</li>
-    <li><b>Testi başlat</b>. Sonuç kendiliğinden çıkar.</li>
+    <li>Görevi seç. Ekrandaki büyük yazı sıradaki adımı söyler.</li>
+    <li>Hazır olunca <b>Testi başlat</b>. Sonuç kendiliğinden çıkar.</li>
   </ol>
+  <p><a href="ArUco_A4_Baski.pdf">Etiketleri yazdır</a> (A4, %100 ölçek). Robota 0, ilaç kutusuna 1, istasyona 2.</p>
+  <p><a href="sim3d.html">3B parkur simülasyonu</a></p>
+  <form method="dialog"><button class="link">Kapat</button></form>
+</dialog>
 
-  <div class="ikili">
-    <button class="dugme ana" id="btnWifi">Robota bağlan</button>
-    <button class="dugme" id="btnKamera">Kamerayı aç</button>
-  </div>
-  <p class="yardim" id="baglantiNot"></p>
-  <label class="alan">Robotun önü ekranda <select id="onYonu"><option value="sag">sağa bakıyor</option><option value="sol">sola bakıyor</option></select></label>
-  <p class="yardim"><a href="ArUco_A4_Baski.pdf">Etiketleri yazdır</a> (A4, %100 ölçek)</p>
-
-  <details>
-    <summary>Kayıtlar</summary>
-    <button class="dugme kucuk" id="btnDogrula">Kayıtlar değişmiş mi kontrol et</button>
-    <div id="dogrulaSonuc" class="dogrula-not" hidden></div>
-    <div id="kayitlar" class="kayit-liste">Henüz kayıt yok.</div>
-  </details>
-
-  <details>
-    <summary>Robot yokken deneme</summary>
-    <button class="dugme" id="btnSim">Simülasyonu aç</button>
-    <div id="simAyar" hidden>
-      <div class="yon-haplar" id="simHizGrup">
-        <button type="button" class="hap aktif" data-hiz="1">1×</button>
-        <button type="button" class="hap" data-hiz="2">2×</button>
-        <button type="button" class="hap" data-hiz="4">4×</button>
-      </div>
-      <label class="alan"><input type="checkbox" id="chkKutuDusur"> Kutu düşsün</label>
-    </div>
-  </details>
-
-  <!-- ekranda gösterilmeyen ama kodun kullandığı değerler -->
-  <div hidden>
-    <input id="wifiUrl" type="url" value="http://192.168.4.1"><button id="btnWifiBaglan"></button>
-    <input id="etiketMm" type="number" value="50"><span id="ayarDurum"></span>
-    <span id="tPil"></span><span id="tSiklik"></span><span id="eKomut"></span><span id="cKutu"></span>
-  </div>
+<dialog id="gecmisDialog">
+  <h3>Geçmiş sonuçlar</h3>
+  <div id="kayitlar"></div>
+  <button class="link" id="btnDogrula">Kayıtlar değiştirilmiş mi kontrol et</button>
+  <p class="not" id="dogrulaNot"></p>
+  <form method="dialog"><button class="link">Kapat</button></form>
 </dialog>
 
 <script src="vendor/cv.js"></script>
 <script src="vendor/aruco.js"></script>
 <script src="vendor/aruco_4x4_1000.js"></script>
-<script src="vendor/three.min.js"></script>
-<script src="vendor/OrbitControls.js"></script>
-<script src="sim3d.js"></script>
-<script src="uygulama.js?v=7"></script>
+<script src="demo.js?v=8"></script>
+<script src="uygulama.js?v=8"></script>
 </body>
 </html>
