@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f3f6f7">
 <title>ÇDTP Robot Hakemi</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="stil.css?v=11">
+<link rel="stylesheet" href="stil.css?v=12">
 </head>
 <body>
 
@@ -29,7 +29,7 @@
   <div class="alt-satir">
     <button class="link" id="btnGecmis">Geçmiş sonuçlar</button>
     <button class="link" id="btnYardim">Nasıl kullanılır</button>
-    <span class="surum">v11</span>
+    <span class="surum">v12</span>
   </div>
 </section>
 
@@ -46,18 +46,19 @@
     <canvas id="katman" width="1280" height="720"></canvas>
     <span class="rozet" id="hareket" hidden></span>
     <span class="rozet demo" id="demoRozet" hidden>Demo</span>
+    <canvas id="serbest" hidden></canvas>
   </div>
 
   <div class="panel">
     <div class="cizelge" id="cizelge" hidden>
       <input type="range" id="sar" min="0" max="10" step="0.1" value="0" aria-label="Demo zamanı">
       <div class="adimlar" id="adimlar"></div>
+      <button class="secim" id="btnBakis" hidden>Serbest bak</button>
     </div>
     <p class="talimat" id="talimat" aria-live="polite"></p>
     <div class="eldiven" id="eldiven" hidden>
-      <div class="el-sahne"><svg id="eEl" viewBox="0 0 64 64" aria-hidden="true"><path d="M20 60V44L9 31c-3-4 2-8 6-5l7 7V10c0-5 7-5 7 0v18h2V6c0-5 7-5 7 0v22h2V9c0-5 7-5 7 0v21h2V17c0-5 7-5 7 0v27c0 10-6 16-14 16z"/></svg></div>
+      <canvas id="eEl" aria-hidden="true"></canvas>
       <div class="el-yazi"><strong id="eKomut">Dur</strong><span id="eSoz"></span></div>
-      <div class="oklar" aria-hidden="true"><i data-k="FORWARD">↑</i><i data-k="LEFT">↶</i><i data-k="STOP">■</i><i data-k="RIGHT">↷</i><i data-k="BACKWARD">↓</i></div>
     </div>
     <ul class="hazirlik" id="hazirlik"></ul>
     <div class="sensor" id="sensor" hidden>
@@ -127,7 +128,7 @@
     <li>Görevi seç. Ekrandaki büyük yazı sıradaki adımı söyler.</li>
     <li>Hazır olunca <b>Testi başlat</b>. Sonuç kendiliğinden çıkar.</li>
   </ol>
-  <p><a href="ArUco_A4_Baski.pdf">Etiketleri yazdır</a> (A4, %100 ölçek). Robota 0, ilaç kutusuna 1, istasyona 2. Robot dönünce okunsun diye 0 ve 1 etiketlerini dört yüze de yapıştır. LED, istasyonda etiketin yanında ve kameraya bakan yüzde olsun.</p>
+  <p><a href="ArUco_A4_Baski.pdf?v=12">Etiketleri yazdır</a> (A4, gerçek boyut). Robot ve kutu etiketlerini dört yüze yapıştır. LED'i istasyon kartındaki beyaz noktaya tak. Başka yere taktıysan görüntüde LED'in üstüne dokun.</p>
   <p><a href="sim3d.html">3B parkur simülasyonu</a></p>
   <form method="dialog"><button class="link">Kapat</button></form>
 </dialog>
@@ -144,7 +145,9 @@
 <script src="vendor/aruco.js"></script>
 <script src="vendor/aruco_4x4_1000.js"></script>
 <script src="vendor/three.min.js"></script>
-<script src="demo.js?v=11"></script>
-<script src="uygulama.js?v=11"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="eldiven3d.js?v=12"></script>
+<script src="demo.js?v=12"></script>
+<script src="uygulama.js?v=12"></script>
 </body>
 </html>

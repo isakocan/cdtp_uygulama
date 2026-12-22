@@ -3,7 +3,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const ID_ROBOT = 0, ID_KUTU = 1, ID_ISTASYON = 2;
-  const ETIKET_M = { 0: 0.05, 1: 0.035, 2: 0.05 };
+  const ETIKET_M = { 0: 0.05, 1: 0.04, 2: 0.05 };
+  const LED_YERI = { u: 0, v: 1 }; // çıktıdaki kart: LED, istasyon etiketinin merkezinden bir etiket boyu aşağıda
   const KAYIT_ANAHTAR = 'cdtp_hakem_kayitlari';
   const GOREV = {
     denge: { ad: 'Denge', kayit: 'statik' },
@@ -23,7 +24,7 @@
     wifiUrl: 'http://192.168.4.1', wifiNesil: 0, bagli: false, sonPaketMs: 0, paketler: [],
     veri: {}, egim: 0, egimIzi: [], sarjVerisi: false,
     robot: null, kutu: null, istasyon: null,
-    ledNokta: null, ledAcik: false, ledSayac: 0, ledBekleyen: null,
+    ledNokta: null, ledAcik: false, ledSayac: 0,
     test: null,
     onYonu: localStorage.getItem('cdtp_on_yonu') || 'sag', hedefYon: 'ileri',
   };
@@ -108,7 +109,7 @@
 
   function isciBaslat() {
     if (isci) return;
-    isci = new Worker('algila_isci.js?v=11');
+    isci = new Worker('algila_isci.js?v=12');
     isci.onmessage = (e) => { isciMesgul = false; etiketleriIsle(e.data); };
     isci.onerror = () => { isciMesgul = false; };
   }
@@ -139,7 +140,7 @@
   function kameraKapat() {
     if (durum.stream) durum.stream.getTracks().forEach((t) => t.stop());
     video.srcObject = null;
-    Object.assign(durum, { stream: null, kamera: false, robot: null, kutu: null, istasyon: null, ledNokta: null, ledAcik: false, ledSayac: 0, ledBekleyen: null });
+    Object.assign(durum, { stream: null, kamera: false, robot: null, kutu: null, istasyon: null, ledNokta: null, ledAcik: false, ledSayac: 0 });
     if (ekranKilidi) { ekranKilidi.release().catch(() => {}); ekranKilidi = null; }
     katman.getContext('2d').clearRect(0, 0, katman.width, katman.height);
   }
@@ -184,7 +185,8 @@
       else if (durum[ad] && simdi - durum[ad].sonMs > 700) durum[ad] = null;
     });
 
-    if (durum.ledBekleyen && durum.istasyon) { ledSec(durum.ledBekleyen); durum.ledBekleyen = null; }
+    // LED'in yeri kendiliğinden bulunur. Başka yere takıldıysa görüntüde üstüne dokunmak yeterlidir
+    if (!durum.ledNokta && durum.istasyon) durum.ledNokta = { ...LED_YERI, baz: null };
     ledOku();
     cizim();
 
@@ -237,7 +239,9 @@
     t.hareket = hareket;
 
     if (!t.ilk) { t.ilk = { ...k, x: rb.x, y: rb.y, ppm: rb.boy / ETIKET_M[0] }; t.adim = k; }
-    if (Math.hypot(k.X - t.adim.X, k.Z - t.adim.Z) > 0.04) {
+    // Yerinde dönerken görünen etiket yüzü değişir, bu yol sayılmaz
+    if (hareket === 'Dönüyor') t.adim = k;
+    else if (Math.hypot(k.X - t.adim.X, k.Z - t.adim.Z) > 0.04) {
       t.yol += Math.hypot(k.X - t.adim.X, k.Z - t.adim.Z);
       t.adim = k;
       t.cizgi.push({ x: rb.x, y: rb.y });
@@ -284,7 +288,7 @@
     const l = [];
     for (let i = 0; i < d.length; i += 4) l.push(Math.max(d[i], d[i + 1], d[i + 2])); // renkli LED de parlak sayılır
     l.sort((a, b) => b - a);
-    return l.slice(0, 58).reduce((a, b) => a + b, 0) / 58; // en parlak %10
+    return l.slice(0, 29).reduce((a, b) => a + b, 0) / 29; // en parlak %5: küçük LED kaybolmaz
   }
 
   function ledOku() {
@@ -292,15 +296,22 @@
     if (!n) return;
     if (s) Object.assign(n, ledKonum(s, n.u, n.v), { boy: s.boy, beyaz: ledKonum(s, 0, -0.58) });
     if (!n.boy) return;
-    const kenar = Math.max(10, n.boy * 0.55);
+    const kenar = Math.max(8, n.boy * 0.36); // siyah dairenin içinde kalır
     // Robot LED'in önünden geçerken son durum korunur
     if (durum.robot && mesafe(durum.robot, n) < durum.robot.boy * 0.8) return;
     const p = parlaklik(n, kenar);
     const ref = parlaklik(n.beyaz, Math.max(4, n.boy * 0.12)); // etiketin beyaz kenarı: ortam ışığı ölçüsü
     if (n.baz === null) { n.baz = p; n.refBaz = ref; }
     const acik = (p - n.baz) - (ref - n.refBaz) > 40;
-    durum.ledSayac = acik === durum.ledAcik ? 0 : durum.ledSayac + 1;
-    if (durum.ledSayac >= 3) { durum.ledAcik = acik; durum.ledSayac = 0; } // tek karelik parlamaya kanma
+    // Tek karelik parlamaya kanma. Süre ölçümü ilk yandığı karenin saatine göre yapılır
+    if (acik === durum.ledAcik) { durum.ledSayac = 0; return; }
+    if (durum.ledSayac === 0) durum.ledDegisimMs = gonderimMs;
+    durum.ledSayac++;
+    if (durum.ledSayac >= 2 && gonderimMs - durum.ledDegisimMs >= 200) {
+      durum.ledAcik = acik;
+      durum.ledAnMs = durum.ledDegisimMs;
+      durum.ledSayac = 0;
+    }
   }
 
   /* ---------------- Test akışı ---------------- */
@@ -312,8 +323,7 @@
       { ad: 'Robot görünüyor', tamam: Boolean(durum.robot), soz: 'Robotu kadraja al' },
     ];
     if (durum.gorev === 'sarj' || durum.gorev === 'tam') {
-      liste.push({ ad: 'İstasyon görünüyor', tamam: Boolean(durum.istasyon), soz: 'İstasyon etiketini kadraja al' });
-      liste.push({ ad: 'İstasyon LED’i seçildi', tamam: Boolean(durum.ledNokta), soz: 'Görüntüde sönük istasyon LED’ine dokun' });
+      liste.push({ ad: 'İstasyon görünüyor', tamam: Boolean(durum.ledNokta && durum.ledNokta.boy), soz: 'İstasyon etiketini kadraja al' });
     }
     if (durum.gorev === 'tam') liste.push({ ad: 'Kutu görünüyor', tamam: Boolean(durum.kutu), soz: 'İlaç kutusunu robota koy' });
     return liste;
@@ -329,6 +339,8 @@
       kutuOran: null, kutuGorulduMs: 0, kutuDustu: false, parcalar: [], kaydedici: null,
     };
     durum.test = t;
+    if (durum.ledNokta) Object.assign(durum.ledNokta, { baz: null });
+    durum.ledAcik = false;
     if (durum.demo) Demo.testBasladi();
     else robotFetch('/api/cmd?c=pk0', 1500).then(() => { t.pkSifir = true; }).catch(() => {});
     try {
@@ -353,7 +365,8 @@
     else if (t.sarjAni === null && t.sarjKapaliydi) {
       const son = t.konumlar[t.konumlar.length - 1];
       if (son && t.sure - son.s < 2) {
-        t.sarjSure = t.sure - varisAni(t);
+        const an = durum.ledAcik ? (durum.ledAnMs - t.baslangicMs) / 1000 : t.sure;
+        t.sarjSure = Math.max(0, an - varisAni(t));
         t.sarjAni = t.sure;
       }
     }
@@ -522,6 +535,7 @@
     $('egimCip').textContent = bagliMi() || durum.demo ? `${bicim(durum.egim)}°` : 'Sensör';
     $('hareket').hidden = !t;
     $('demoRozet').hidden = !durum.demo;
+    $('btnBakis').hidden = !durum.demo;
 
     eldivenGuncelle();
     cizelgeGuncelle();
@@ -572,10 +586,10 @@
     const [ad, soz] = otomatik ? ['Otomatik', 'Robot istasyonu kendisi arıyor'] : (KOMUT[komut] || ['Dur', 'El düz']);
     $('eKomut').textContent = ad;
     $('eSoz').textContent = soz;
-    const one = { FORWARD: 45, BACKWARD: -45 }[komut] || 0;
-    const yan = { LEFT: -40, RIGHT: 40 }[komut] || 0;
-    $('eEl').style.transform = `rotateX(${one}deg) rotateZ(${yan}deg)`;
-    document.querySelectorAll('.oklar i').forEach((i) => i.classList.toggle('yanik', i.dataset.k === komut));
+    const one = { FORWARD: 1, BACKWARD: -1 }[komut] || 0;
+    const yan = { LEFT: -1, RIGHT: 1 }[komut] || 0;
+    const aci = (deger, yon) => (yon ? Math.sign(yon) * Math.min(45, Math.abs(Number(deger)) || 30) : 0);
+    Eldiven3D.ayarla($('eEl'), aci(d.ep, one), aci(d.er, yan));
   }
 
   function cizelgeGuncelle() {
@@ -624,6 +638,7 @@
     const c = katman.getContext('2d');
     const W = katman.width, H = katman.height;
     c.drawImage(kare, 0, 0, W, H);
+    const kucuk = (katman.clientWidth || W) < 200; // köşedeki küçük görüntüde yazı yazılmaz
     const olcek = W / (katman.clientWidth || W);
     const t = durum.test;
     if (t && t.gorev === 'yon' && t.ilk) {
@@ -643,15 +658,19 @@
       c.strokeStyle = renk; c.lineWidth = 2.5 * olcek; c.beginPath();
       m.kose.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p.x, p.y));
       c.closePath(); c.stroke();
+      if (kucuk) return;
       c.font = `600 ${11 * olcek}px system-ui, sans-serif`;
       const w = c.measureText(yazi).width + 8 * olcek;
-      const x = Math.min(W - w, Math.max(0, m.x - w / 2)), y = Math.max(0, m.y - m.boy - 16 * olcek);
+      const x = Math.min(W - w, Math.max(0, m.x - w / 2));
+      // Robot adı altta: üstteki kutu etiketini kapatmasın
+      const y = ad === 'robot' ? m.y + m.boy * 0.9 : Math.max(0, m.y - m.boy - 16 * olcek);
       c.fillStyle = renk; c.fillRect(x, y, w, 15 * olcek);
       c.fillStyle = '#fff'; c.fillText(yazi, x + 4 * olcek, y + 11.5 * olcek);
     });
     if (durum.ledNokta && durum.ledNokta.boy) {
       c.strokeStyle = durum.ledAcik ? '#14be6e' : '#fff'; c.lineWidth = 2 * olcek;
       c.beginPath(); c.arc(durum.ledNokta.x, durum.ledNokta.y, Math.max(10, durum.ledNokta.boy * 0.45), 0, 7); c.stroke();
+      if (kucuk) return;
       c.fillStyle = c.strokeStyle; c.font = `600 ${10 * olcek}px system-ui, sans-serif`;
       c.fillText(durum.ledAcik ? 'LED yanıyor' : 'LED sönük', durum.ledNokta.x - 26 * olcek, durum.ledNokta.y + durum.ledNokta.boy * 0.45 + 12 * olcek);
     }
@@ -710,7 +729,7 @@
     verileriTemizle();
     durum.demo = true;
     goreveGir(gorev);
-    const { stream, led } = await Demo.baslat(gorev);
+    const { stream } = await Demo.baslat(gorev);
     $('sar').max = Demo.sure();
     $('adimlar').replaceChildren(...Demo.adimlar().map((a) => {
       const b = document.createElement('button');
@@ -725,8 +744,15 @@
     katman.width = 1280; katman.height = 720;
     await akisBagla(stream);
     durum.ledNokta = null;
-    durum.ledBekleyen = gorev === 'sarj' || gorev === 'tam' ? led : null;
     document.querySelector('.sahne').style.setProperty('--oran', '1280/720');
+  }
+
+  function serbestBakis(acik) {
+    const sahneKutu = document.querySelector('.sahne');
+    sahneKutu.classList.toggle('serbest', acik);
+    $('btnBakis').textContent = acik ? 'Telefonun gördüğü' : 'Serbest bak';
+    Demo.serbest(acik ? $('serbest') : null);
+    $('serbest').hidden = !acik;
   }
 
   function cik() {
@@ -734,6 +760,7 @@
     durum.test = null;
     if (t && t.kaydedici && t.kaydedici.state !== 'inactive') t.kaydedici.stop();
     kameraKapat();
+    serbestBakis(false);
     if (durum.demo) { Demo.durdur(); durum.demo = false; verileriTemizle(); }
     $('sonuc').hidden = true;
     $('sensor').hidden = true;
@@ -755,6 +782,7 @@
     demoBaslat(b.dataset.gorev).then(() => setTimeout(testiBaslat, 900));
   });
   $('btnGeri').onclick = cik;
+  $('btnBakis').onclick = () => serbestBakis($('serbest').hidden);
   $('btnGorevler').onclick = cik;
   $('sar').oninput = () => demoSar(Number($('sar').value));
   $('btnBaslat').onclick = () => {

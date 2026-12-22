@@ -8,7 +8,7 @@ window.Demo = (() => {
   const ODAK = 960, UZAKLIK = 1.25, KAM_Y = 0.45, UFUK = 244;
   const TEKER_R = 0.0325, YUZ = 0.048; // gövde merkezinden etiket yüzüne
   const ISTASYON_X = 0.68;
-  const LED_Y = 0.065;
+  const LED_Y = 0.09; // istasyon etiketinin 5 cm altı, çıktıdaki kartla aynı
   const LED = {
     x: Math.round(640 + (ODAK * ISTASYON_X) / (UZAKLIK - YUZ)),
     y: Math.round(UFUK + (ODAK * (KAM_Y - LED_Y)) / (UZAKLIK - YUZ)),
@@ -176,7 +176,7 @@ window.Demo = (() => {
       yuzler.rotation.y = a;
       govdeR.add(yuzler);
       etiket(yuzler, 0, 0.05, 0, 0.103, r0 - 0.001);
-      etiket(yuzler, 1, 0.035, 0, 0.198, r1);
+      etiket(yuzler, 1, 0.04, 0, 0.198, r1);
     });
 
     const tekerler = [0.062, -0.062].map((z) => {
@@ -197,15 +197,17 @@ window.Demo = (() => {
     ist.position.set(ISTASYON_X, 0, YUZ);
     dunya.add(ist);
     const govde = mat(0x2f3a41, { roughness: 0.55 });
-    ekle(ist, kutuGeo(0.13, 0.22, 0.09), govde, 0, 0.11, -0.047);
+    ekle(ist, kutuGeo(0.13, 0.2, 0.09), govde, 0, 0.1, -0.047);
     ekle(ist, kutuGeo(0.2, 0.008, 0.13), govde, -0.035, 0.004, -0.05);
     for (const z of [-0.025, -0.07]) ekle(ist, kutuGeo(0.022, 0.006, 0.012), mat(0xd9a441, { metalness: 0.8, roughness: 0.3 }), -0.07, 0.035, z);
-    ekle(ist, kutuGeo(0.09, 0.082, 0.002), onuBeyaz(mat(0xdddddd)), 0, 0.14, -0.0012);
+    ekle(ist, kutuGeo(0.075, 0.07, 0.002), onuBeyaz(mat(0xdddddd)), 0, 0.14, -0.0012);
     etiket(ist, 2, 0.05, 0, 0.14, 0);
-    ekle(ist, silindir(0.022, 0.003), mat(0x0d1215), 0, LED_Y, -0.001).rotation.x = Math.PI / 2;
+    const daire = new THREE.Mesh(new THREE.CircleGeometry(0.0165, 32), new THREE.MeshBasicMaterial({ color: 0x050708 }));
+    daire.position.set(0, LED_Y, 0.0006);
+    ist.add(daire);
     const ledMalz = new THREE.MeshBasicMaterial({ color: 0x1d3327 });
-    const led = new THREE.Mesh(new THREE.CircleGeometry(0.016, 32), ledMalz);
-    led.position.set(0, LED_Y, 0.001);
+    const led = new THREE.Mesh(new THREE.CircleGeometry(0.0055, 24), ledMalz);
+    led.position.set(0, LED_Y, 0.0012);
     ist.add(led);
     const ledIsik = new THREE.PointLight(0x37ff8b, 0, 0.45);
     ledIsik.position.set(ISTASYON_X, LED_Y, YUZ + 0.06);
@@ -216,8 +218,34 @@ window.Demo = (() => {
     hedef.rotation.x = -Math.PI / 2;
     dunya.add(hedef);
 
+    // Serbest bakışta görünen telefon ve ayağı
+    const tel = new THREE.Group();
+    tel.position.set(0, KAM_Y, UZAKLIK + 0.02);
+    dunya.add(tel);
+    const siyah = mat(0x15181b, { roughness: 0.4 });
+    [[kutuGeo(0.15, 0.075, 0.009), siyah, 0, 0, 0], [silindir(0.006, KAM_Y - 0.04, 10), metal, 0, -KAM_Y / 2 - 0.02, 0], [silindir(0.07, 0.012, 24), siyah, 0, -KAM_Y + 0.006, 0]]
+      .forEach(([g, m, x, y, z]) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); tel.add(o); });
+
+    let serbest = null; // { cizici, kamera, kontrol }
     sahne = {
       tuval,
+      serbestAc(hedefTuval) {
+        if (!hedefTuval) { if (serbest) serbest.acik = false; return; }
+        if (!serbest) {
+          const c2 = new THREE.WebGLRenderer({ canvas: hedefTuval, antialias: true });
+          c2.shadowMap.enabled = true;
+          c2.shadowMap.type = THREE.PCFSoftShadowMap;
+          const k2 = new THREE.PerspectiveCamera(42, 16 / 9, 0.03, 20);
+          k2.position.set(1.15, 0.85, 1.45);
+          const o = new THREE.OrbitControls(k2, hedefTuval);
+          o.target.set(0.05, 0.1, 0);
+          o.enablePan = false;
+          o.enableDamping = true;
+          Object.assign(o, { minDistance: 0.45, maxDistance: 2.8, minAzimuthAngle: -1.45, maxAzimuthAngle: 1.45, minPolarAngle: 0.05, maxPolarAngle: 1.5 });
+          serbest = { cizici: c2, kamera: k2, kontrol: o };
+        }
+        serbest.acik = true;
+      },
       ciz() {
         const d = durumAl();
         kok.position.set(d.x, 0, d.z);
@@ -229,6 +257,19 @@ window.Demo = (() => {
         hedef.visible = gorev === 'yon' || gorev === 'tam';
         hedef.position.set(gorev === 'yon' ? 0.43 : 0.2, 0.002, gorev === 'yon' ? 0 : 0.22);
         cizici.render(dunya, kamera);
+        if (serbest && serbest.acik) {
+          const t = serbest.cizici.domElement, w = t.clientWidth, h = t.clientHeight;
+          if (w && h) {
+            if (t.width !== w * 2 || t.height !== h * 2) {
+              serbest.cizici.setPixelRatio(2);
+              serbest.cizici.setSize(w, h, false);
+              serbest.kamera.aspect = w / h;
+              serbest.kamera.updateProjectionMatrix();
+            }
+            serbest.kontrol.update();
+            serbest.cizici.render(dunya, serbest.kamera);
+          }
+        }
       },
     };
   }
@@ -246,6 +287,7 @@ window.Demo = (() => {
       return { stream: sahne.tuval.captureStream(30), led: { ...LED } };
     },
     testBasladi() { t0 = Date.now(); },
+    serbest(t) { if (sahne) sahne.serbestAc(t); },
     sar(t) { t0 = null; sabit = t; if (sahne) sahne.ciz(); },
     saat,
     sure,
