@@ -3,42 +3,65 @@
  * gerçek kamerayla aynı kodla okunur. Robot verisi /api/status biçiminde üretilir. */
 'use strict';
 window.Demo = (() => {
-  // Sahne metre cinsindendir. Senaryo konumları 800 birim = 1 m olarak yazılıdır.
-  const PPM = 800;
-  const metre = (x) => (x - 640) / PPM;
-  // Sanal kamera uygulamanın varsaydığı odakla (960 piksel) aynıdır, böylece mesafe ölçümü gerçek hesapla yapılır
+  // Sahne metre cinsindendir. Sanal kamera uygulamanın varsaydığı odakla (960 piksel) aynıdır,
+  // böylece mesafe ölçümü gerçek hesapla yapılır.
   const ODAK = 960, UZAKLIK = 1.25, KAM_Y = 0.45, UFUK = 244;
-  const TEKER_R = 0.0325;
-  const ISTASYON_X = metre(1195);
-  const LED_Y = 0.06;
-  let zamanlayici = null;
-  let gorev = 'denge';
-  let t0 = null;
-  let sahne = null; // { tuval, ciz }
+  const TEKER_R = 0.0325, YUZ = 0.048; // gövde merkezinden etiket yüzüne
+  const ISTASYON_X = 0.68;
+  const LED_Y = 0.065;
   const LED = {
-    x: Math.round(640 + (ODAK * ISTASYON_X) / UZAKLIK),
-    y: Math.round(UFUK + (ODAK * (KAM_Y - LED_Y)) / UZAKLIK),
+    x: Math.round(640 + (ODAK * ISTASYON_X) / (UZAKLIK - YUZ)),
+    y: Math.round(UFUK + (ODAK * (KAM_Y - LED_Y)) / (UZAKLIK - YUZ)),
   };
 
-  const yumusak = (u) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
-  const yol = (t, a, b, t1, t2) => a + (b - a) * yumusak((t - t1) / (t2 - t1));
+  // Her adım: [tür, süre (s), yazı, mesafe (m)]
+  const SENARYO = {
+    denge: { x: 0, adim: [['dur', 12, 'Dik duruyor'], ['it', 6, 'Hafifçe itildi, toparlanıyor'], ['dur', 14, 'Dik duruyor']] },
+    yon: { x: -0.55, adim: [['dur', 2, 'Başlangıçta dengede'], ['ileri', 6, 'Eldiven ileri', 0.98], ['dur', 6, 'Eldiven düz, robot duruyor']] },
+    sarj: { x: -0.4, adim: [['dur', 1.5, 'Dengede'], ['ileri', 5, 'Eldiven ileri, istasyona gidiyor', 0.8], ['ara', 3.5, 'IR ile istasyonu arıyor'], ['yanas', 2.5, 'İstasyona yanaşıyor', 0.14], ['sarj', 6, 'İstasyonda, LED yanıyor']] },
+    tam: { x: -0.55, adim: [
+      ['dur', 3, 'Kutuyla dengede'], ['ileri', 4, 'İleri', 0.4], ['dur', 1, 'Dur'], ['sag', 1.6, 'Sağa 90° dönüyor'], ['ileri', 2, 'İleri, engelin yanından', 0.22], ['sol', 1.6, 'Sola 90° dönüyor'],
+      ['ileri', 3.5, 'İleri, hastaya gidiyor', 0.35], ['dur', 6, 'Hedefte 5 saniye bekliyor'], ['geri', 2, 'Geri çekiliyor', 0.12], ['dur', 0.6, 'Dur'],
+      ['sol', 1.6, 'Sola 90° dönüyor'], ['ileri', 2, 'İleri', 0.22], ['sag', 1.6, 'Sağa 90° dönüyor'], ['ileri', 3, 'İleri, istasyona', 0.3],
+      ['ara', 3.5, 'IR ile istasyonu arıyor'], ['yanas', 2, 'İstasyona yanaşıyor', 0.11], ['sarj', 6, 'İstasyonda, LED yanıyor']] },
+  };
+  const TUR = { ileri: 'ileri', geri: 'geri', sag: 'don', sol: 'don', ara: 'oto', yanas: 'oto', sarj: 'oto' };
 
+  let zamanlayici = null;
+  let gorev = 'denge';
+  let t0 = null;      // oynarken başlangıç anı
+  let sabit = 0;      // dururken gösterilen an
+  let sahne = null;
+
+  const yumusak = (u) => { const c = Math.max(0, Math.min(1, u)); return c * c * (3 - 2 * c); };
+  const sure = () => SENARYO[gorev].adim.reduce((a, b) => a + b[1], 0);
+  const saat = () => Math.min(sure(), t0 === null ? sabit : (Date.now() - t0) / 1000);
+
+  // Herhangi bir andaki robot durumu: çubuk ileri geri kaydırılabilsin diye yalnız zamana bağlıdır
   function durumAl() {
-    const t = t0 === null ? 0 : (Date.now() - t0) / 1000;
-    const d = { t, x: 640, egim: Math.sin(Date.now() / 420) * 1.2, led: false, komut: 'STOP' };
-    if (gorev === 'denge') {
-      if (t > 12) d.egim += 9 * Math.exp(-(t - 12) * 0.9) * Math.cos((t - 12) * 3);
-    } else if (gorev === 'yon') {
-      d.x = yol(t, 200, 984, 2, 8);
-      if (t > 2 && t < 8) { d.komut = 'FORWARD'; d.egim += 2.5; }
-    } else if (gorev === 'sarj') {
-      d.x = yol(t, 600, 1085, 1.5, 7);
-      if (t > 1.5 && t < 7) { d.komut = 'FORWARD'; d.egim += 2; }
-      d.led = t > 8.5;
-    } else {
-      d.x = t < 11.5 ? yol(t, 180, 540, 1.5, 6) : yol(t, 540, 1085, 11.5, 17);
-      if ((t > 1.5 && t < 6) || (t > 11.5 && t < 17)) { d.komut = 'FORWARD'; d.egim += 2.2; }
-      d.led = t > 18.5;
+    const t = saat();
+    const d = { t, x: SENARYO[gorev].x, z: 0, yon: 0, egim: Math.sin(t * 2.4) * 1.1, led: false, tur: 'dur', ad: '', u: 0 };
+    let bas = 0;
+    for (const [tur, s, ad, m = 0] of SENARYO[gorev].adim) {
+      if (t < bas) break;
+      const ham = Math.min(1, (t - bas) / s);
+      const u = yumusak(ham);
+      const rad = (d.yon * Math.PI) / 180;
+      const git = (tur === 'geri' ? -m : m) * u;
+      d.x += git * Math.cos(rad);
+      d.z += git * Math.sin(rad); // sağa dönünce kameraya doğru yürür
+      if (tur === 'sag') d.yon += 90 * u;
+      if (tur === 'sol') d.yon -= 90 * u;
+      if (t < bas + s || bas + s >= sure()) {
+        Object.assign(d, { tur, ad, u: ham });
+        const itki = Math.sin(Math.PI * ham);
+        if (tur === 'ileri') d.egim += 3 * itki;
+        if (tur === 'geri') d.egim -= 3 * itki;
+        if (tur === 'ara') d.yon += 16 * Math.sin(ham * Math.PI * 4);
+        if (tur === 'it') d.egim += 10 * Math.exp(-(t - bas) * 0.8) * Math.cos((t - bas) * 3);
+        if (tur === 'sarj') d.led = t - bas > 1.2;
+      }
+      bas += s;
     }
     return d;
   }
@@ -133,39 +156,45 @@ window.Demo = (() => {
     const beyaz = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const onuBeyaz = (yan) => [yan, yan, yan, yan, beyaz, yan];
 
-    // Robot: ön yüzü z = 0 düzleminde, teker ekseni etrafında eğilir
-    const robot = new THREE.Group();
-    robot.position.y = TEKER_R;
-    dunya.add(robot);
+    // Robot: tekerlekler yönü belirler, gövde teker ekseni etrafında eğilir. Etiketler dört yüzde.
+    const kok = new THREE.Group();
+    dunya.add(kok);
+    const govdeR = new THREE.Group();
+    govdeR.position.y = TEKER_R;
+    kok.add(govdeR);
     const tabla = mat(0xe9a31c, { roughness: 0.5 });
     const metal = mat(0xb9c0c5, { metalness: 0.7, roughness: 0.35 });
-    [0.03, 0.105, 0.18].forEach((y) => ekle(robot, kutuGeo(0.112, 0.012, 0.085), tabla, 0, y, -0.047));
-    for (const x of [-0.048, 0.048]) for (const z of [-0.012, -0.08]) ekle(robot, silindir(0.0045, 0.16, 12), metal, x, 0.105, z);
-    ekle(robot, kutuGeo(0.08, 0.035, 0.05), mat(0x2b3a67), 0, 0.056, -0.05);          // pil yuvası
-    ekle(robot, kutuGeo(0.066, 0.008, 0.042), mat(0x14532d), 0, 0.118, -0.05);        // kart
-    ekle(robot, kutuGeo(0.02, 0.008, 0.018), metal, 0.012, 0.126, -0.05);
-    ekle(robot, kutuGeo(0.05, 0.025, 0.03), mat(0x333b41), 0, 0.012, -0.05);          // motorlar
-    // etiket plakası
-    ekle(robot, kutuGeo(0.082, 0.078, 0.004), onuBeyaz(mat(0xdddddd)), 0, 0.103, -0.0022);
-    etiket(robot, 0, 0.05, 0, 0.103, 0);
-    // ilaç kutusu
-    ekle(robot, kutuGeo(0.07, 0.066, 0.06), onuBeyaz(mat(0xf7f8f8)), 0, 0.219, -0.0305);
-    ekle(robot, kutuGeo(0.072, 0.012, 0.062), mat(0xd33a35), 0, 0.257, -0.0305);
-    etiket(robot, 1, 0.035, 0, 0.217, 0);
+    [0.03, 0.145, 0.158].forEach((y, i) => ekle(govdeR, kutuGeo(0.096, i === 1 ? 0.004 : 0.01, 0.096), tabla, 0, y === 0.145 ? 0.058 : y, 0));
+    for (const x of [-0.042, 0.042]) for (const z of [-0.042, 0.042]) ekle(govdeR, silindir(0.0045, 0.13, 12), metal, x, 0.09, z);
+    ekle(govdeR, kutuGeo(0.07, 0.022, 0.06), mat(0x2b3a67), 0, 0.045, 0);   // pil yuvası
+    ekle(govdeR, kutuGeo(0.05, 0.022, 0.05), mat(0x333b41), 0, 0.014, 0);   // motorlar
+    ekle(govdeR, kutuGeo(0.092, 0.076, 0.092), beyaz, 0, 0.103, 0);         // etiket yüzleri
+    ekle(govdeR, kutuGeo(0.07, 0.068, 0.07), beyaz, 0, 0.198, 0);           // ilaç kutusu
+    ekle(govdeR, kutuGeo(0.074, 0.01, 0.074), mat(0xd33a35), 0, 0.238, 0);
+    [[0, YUZ, 0.036], [Math.PI / 2, YUZ, 0.036], [Math.PI, YUZ, 0.036], [-Math.PI / 2, YUZ, 0.036]].forEach(([a, r0, r1]) => {
+      const yuzler = new THREE.Group();
+      yuzler.rotation.y = a;
+      govdeR.add(yuzler);
+      etiket(yuzler, 0, 0.05, 0, 0.103, r0 - 0.001);
+      etiket(yuzler, 1, 0.035, 0, 0.198, r1);
+    });
 
-    const tekerler = [0.012, -0.108].map((z) => {
+    const tekerler = [0.062, -0.062].map((z) => {
       const g = new THREE.Group();
       g.position.set(0, TEKER_R, z);
-      dunya.add(g);
+      kok.add(g);
       ekle(g, silindir(TEKER_R, 0.022), mat(0x17191b, { roughness: 0.95 }), 0, 0, 0).rotation.x = Math.PI / 2;
       ekle(g, silindir(TEKER_R * 0.68, 0.024), mat(0xf0c531), 0, 0, 0).rotation.x = Math.PI / 2;
       for (let i = 0; i < 3; i++) ekle(g, kutuGeo(TEKER_R * 1.25, 0.005, 0.026), mat(0x9a7a10), 0, 0, 0).rotation.z = (i * Math.PI) / 3;
       return g;
     });
 
+    // Yerde engel: sağa sola dönmenin nedeni
+    ekle(dunya, kutuGeo(0.09, 0.05, 0.09), mat(0x6b7f8c), 0.02, 0.025, -0.11);
+
     // Şarj istasyonu: ön yüzünde etiket ve LED
     const ist = new THREE.Group();
-    ist.position.x = ISTASYON_X;
+    ist.position.set(ISTASYON_X, 0, YUZ);
     dunya.add(ist);
     const govde = mat(0x2f3a41, { roughness: 0.55 });
     ekle(ist, kutuGeo(0.13, 0.22, 0.09), govde, 0, 0.11, -0.047);
@@ -179,9 +208,8 @@ window.Demo = (() => {
     led.position.set(0, LED_Y, 0.001);
     ist.add(led);
     const ledIsik = new THREE.PointLight(0x37ff8b, 0, 0.45);
-    ledIsik.position.set(0, LED_Y, 0.06);
+    ledIsik.position.set(ISTASYON_X, LED_Y, YUZ + 0.06);
     dunya.add(ledIsik);
-    ledIsik.position.x = ISTASYON_X;
 
     // Hedef işareti (yön ve tam görevde)
     const hedef = new THREE.Mesh(new THREE.RingGeometry(0.075, 0.09, 48), new THREE.MeshBasicMaterial({ color: 0x14a866, side: THREE.DoubleSide }));
@@ -192,33 +220,51 @@ window.Demo = (() => {
       tuval,
       ciz() {
         const d = durumAl();
-        const x = metre(d.x);
-        robot.position.x = x;
-        robot.rotation.z = (-d.egim * Math.PI) / 180;
-        tekerler.forEach((g) => { g.position.x = x; g.rotation.z = -x / TEKER_R; });
+        kok.position.set(d.x, 0, d.z);
+        kok.rotation.y = (-d.yon * Math.PI) / 180;
+        govdeR.rotation.z = (-d.egim * Math.PI) / 180;
+        tekerler.forEach((g) => { g.rotation.z = -(d.x + d.z) / TEKER_R; });
         ledMalz.color.setHex(d.led ? 0xe6fff0 : 0x1d3327);
         ledIsik.intensity = d.led ? 0.9 : 0;
         hedef.visible = gorev === 'yon' || gorev === 'tam';
-        hedef.position.set(metre(gorev === 'yon' ? 984 : 540), 0.002, -0.05);
+        hedef.position.set(gorev === 'yon' ? 0.43 : 0.2, 0.002, gorev === 'yon' ? 0 : 0.22);
         cizici.render(dunya, kamera);
       },
     };
   }
 
+  const GCMD = { ileri: 'FORWARD', geri: 'BACKWARD', sag: 'RIGHT', sol: 'LEFT' };
   return {
     async baslat(g) {
       this.durdur();
-      await sahneKur();
       gorev = g;
       t0 = null;
+      sabit = 0;
+      await sahneKur();
       sahne.ciz();
       zamanlayici = setInterval(() => sahne.ciz(), 33);
       return { stream: sahne.tuval.captureStream(30), led: { ...LED } };
     },
     testBasladi() { t0 = Date.now(); },
+    sar(t) { t0 = null; sabit = t; if (sahne) sahne.ciz(); },
+    saat,
+    sure,
+    adimAdi: () => durumAl().ad,
+    adimlar() {
+      let bas = 0;
+      return SENARYO[gorev].adim.map(([tur, s, ad]) => { const a = { ad, sure: s, bas, tur: TUR[tur] || 'dur' }; bas += s; return a; });
+    },
     telemetri() {
       const d = durumAl();
-      return { p: d.egim, pk: Math.abs(d.egim), arm: 1, ir: '11', chg: 0, bat: 76, home: 0, gen: 1, gon: 1, gcmd: d.komut, pwml: d.komut === 'STOP' ? 34 : 148, pwmr: d.komut === 'STOP' ? 32 : 146 };
+      const gcmd = GCMD[d.tur] || 'STOP';
+      const home = ['ara', 'yanas', 'sarj'].includes(d.tur);
+      const surer = d.tur !== 'dur' && d.tur !== 'sarj' && d.tur !== 'it';
+      return {
+        p: d.egim, pk: Math.abs(d.egim), arm: 1, chg: 0, bat: 76, gen: 1, gon: 1, gcmd, home: home ? 1 : 0,
+        ir: d.tur === 'ara' ? (Math.sin(d.u * Math.PI * 4) > 0 ? '01' : '10') : (d.tur === 'yanas' || d.tur === 'sarj' ? '00' : '11'),
+        ep: gcmd === 'FORWARD' ? 22 : gcmd === 'BACKWARD' ? -22 : 0, er: gcmd === 'RIGHT' ? 22 : gcmd === 'LEFT' ? -22 : 0,
+        pwml: surer ? 150 : 33, pwmr: surer ? 146 : 31,
+      };
     },
     durdur() { clearInterval(zamanlayici); zamanlayici = null; },
   };

@@ -23,7 +23,7 @@
     wifiUrl: 'http://192.168.4.1', wifiNesil: 0, bagli: false, sonPaketMs: 0, paketler: [],
     veri: {}, egim: 0, egimIzi: [], sarjVerisi: false,
     robot: null, kutu: null, istasyon: null,
-    ledNokta: null, ledAcik: false,
+    ledNokta: null, ledAcik: false, ledSayac: 0, ledBekleyen: null,
     test: null,
     onYonu: localStorage.getItem('cdtp_on_yonu') || 'sag', hedefYon: 'ileri',
   };
@@ -100,13 +100,15 @@
   let isci = null, isciMesgul = false, algilaUzun = 1280, gonderimMs = 0, ekranKilidi = null;
   const isTuvali = document.createElement('canvas');
   const isCtx = isTuvali.getContext('2d', { willReadFrequently: true });
+  const kare = document.createElement('canvas'); // algılayıcıya giden karenin kopyası
+  const kareCtx = kare.getContext('2d');
   const ledTuvali = document.createElement('canvas');
   ledTuvali.width = ledTuvali.height = 24;
   const ledCtx = ledTuvali.getContext('2d', { willReadFrequently: true });
 
   function isciBaslat() {
     if (isci) return;
-    isci = new Worker('algila_isci.js?v=10');
+    isci = new Worker('algila_isci.js?v=11');
     isci.onmessage = (e) => { isciMesgul = false; etiketleriIsle(e.data); };
     isci.onerror = () => { isciMesgul = false; };
   }
@@ -137,7 +139,7 @@
   function kameraKapat() {
     if (durum.stream) durum.stream.getTracks().forEach((t) => t.stop());
     video.srcObject = null;
-    Object.assign(durum, { stream: null, kamera: false, robot: null, kutu: null, istasyon: null, ledNokta: null, ledAcik: false });
+    Object.assign(durum, { stream: null, kamera: false, robot: null, kutu: null, istasyon: null, ledNokta: null, ledAcik: false, ledSayac: 0, ledBekleyen: null });
     if (ekranKilidi) { ekranKilidi.release().catch(() => {}); ekranKilidi = null; }
     katman.getContext('2d').clearRect(0, 0, katman.width, katman.height);
   }
@@ -149,7 +151,9 @@
     const w = Math.round(video.videoWidth * olcek);
     const h = Math.round(video.videoHeight * olcek);
     if (isTuvali.width !== w || isTuvali.height !== h) { isTuvali.width = w; isTuvali.height = h; }
-    isCtx.drawImage(video, 0, 0, w, h);
+    if (kare.width !== katman.width || kare.height !== katman.height) { kare.width = katman.width; kare.height = katman.height; }
+    kareCtx.drawImage(video, 0, 0, kare.width, kare.height);
+    isCtx.drawImage(kare, 0, 0, w, h);
     const veri = isCtx.getImageData(0, 0, w, h).data;
     isciMesgul = true;
     gonderimMs = Date.now();
@@ -171,6 +175,7 @@
       const dx = Math.max(...p.map((q) => q.x)) - Math.min(...p.map((q) => q.x));
       const dy = Math.max(...p.map((q) => q.y)) - Math.min(...p.map((q) => q.y));
       const olcek = ETIKET_M[m.id] / boy;
+      if (bulunan[m.id] && bulunan[m.id].boy >= boy) return;
       bulunan[m.id] = { x, y, boy, kose: p, sonMs: gonderimMs, en: dx / (dy || 1), X: (x - katman.width / 2) * olcek, Z: odak * olcek };
     });
     const simdi = Date.now();
@@ -178,6 +183,10 @@
       if (bulunan[id]) durum[ad] = bulunan[id];
       else if (durum[ad] && simdi - durum[ad].sonMs > 700) durum[ad] = null;
     });
+
+    if (durum.ledBekleyen && durum.istasyon) { ledSec(durum.ledBekleyen); durum.ledBekleyen = null; }
+    ledOku();
+    cizim();
 
     const t = durum.test;
     if (!t) return;
@@ -193,7 +202,7 @@
         if (t.kutuOran === null) t.kutuOran = oran;
         else if (oran > t.kutuOran + 0.9) t.kutuDustu = true;
       }
-    } else if (rb && t.kutuGorulduMs && simdi - t.kutuGorulduMs > 1500) {
+    } else if (rb && t.kutuGorulduMs && simdi - t.kutuGorulduMs > 2500) {
       t.kutuDustu = true;
     }
   }
@@ -209,14 +218,15 @@
     const once = t.iz[0];
     const dX = k.X - once.X;
     // Derinlik, etiket boyundan hesaplanır ve gürültülüdür: küçük değişim yok sayılır
-    const dZ = Math.abs(k.Z - once.Z) > 0.1 ? k.Z - once.Z : 0;
+    const dZ = Math.abs(k.Z - once.Z) > 0.065 ? k.Z - once.Z : 0;
     let hareket = 'Dik duruyor';
     if (t.dustu || Math.abs(durum.egim) > 14) hareket = 'Devrildi';
     else if (Math.abs(durum.egim) > 6) hareket = 'Toparlanıyor';
+    else if (['LEFT', 'RIGHT'].includes(durum.veri.gcmd)) hareket = 'Dönüyor';
     else if (Math.hypot(dX, dZ) > 0.05) {
       if (Math.abs(dX) * 1.5 >= Math.abs(dZ)) hareket = Math.sign(dX) === onIsaret() ? 'İleri gidiyor' : 'Geri gidiyor';
       else hareket = (dZ < 0) === (onIsaret() > 0) ? 'Sağa gidiyor' : 'Sola gidiyor';
-    } else if (Math.abs(rb.en - once.en) > 0.18 || ['LEFT', 'RIGHT'].includes(durum.veri.gcmd)) hareket = 'Dönüyor';
+    } else if (Math.abs(rb.en - once.en) > 0.18) hareket = 'Dönüyor';
 
     const yuruyor = hareket.endsWith('gidiyor');
     if (yuruyor) {
@@ -250,18 +260,47 @@
   }
   const istasyonda = () => durum.robot && durum.istasyon && mesafe(durum.robot, durum.istasyon) < durum.robot.boy * 4.5;
 
-  // Seçilen noktanın en parlak %10'u: küçük LED çevresindeki zeminden etkilenmez
-  function ledOku() {
-    if (!durum.ledNokta || !video.videoWidth) return;
-    const k = video.videoWidth / katman.width;
-    ledCtx.drawImage(video, (durum.ledNokta.x - 12) * k, (durum.ledNokta.y - 12) * k, 24 * k, 24 * k, 0, 0, 24, 24);
+  // LED'in yeri istasyon etiketine göre tutulur: istasyon ya da telefon kayarsa okuma noktası da kayar
+  function ledSec(p) {
+    const s = durum.istasyon;
+    if (!s) return;
+    const [a, b, , d] = s.kose;
+    const ex = { x: b.x - a.x, y: b.y - a.y }, ey = { x: d.x - a.x, y: d.y - a.y };
+    const det = ex.x * ey.y - ex.y * ey.x;
+    const dx = p.x - s.x, dy = p.y - s.y;
+    durum.ledNokta = { u: (dx * ey.y - dy * ey.x) / det, v: (dy * ex.x - dx * ex.y) / det, baz: null, x: p.x, y: p.y };
+    durum.ledAcik = false;
+    durum.ledSayac = 0;
+  }
+
+  function ledKonum(s, u, v) {
+    const [a, b, , d] = s.kose;
+    return { x: s.x + u * (b.x - a.x) + v * (d.x - a.x), y: s.y + u * (b.y - a.y) + v * (d.y - a.y) };
+  }
+
+  function parlaklik(p, kenar) {
+    ledCtx.drawImage(kare, p.x - kenar / 2, p.y - kenar / 2, kenar, kenar, 0, 0, 24, 24);
     const d = ledCtx.getImageData(0, 0, 24, 24).data;
     const l = [];
-    for (let i = 0; i < d.length; i += 4) l.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    for (let i = 0; i < d.length; i += 4) l.push(Math.max(d[i], d[i + 1], d[i + 2])); // renkli LED de parlak sayılır
     l.sort((a, b) => b - a);
-    const p = l.slice(0, 58).reduce((a, b) => a + b, 0) / 58;
-    if (durum.ledNokta.baz === null) durum.ledNokta.baz = p;
-    durum.ledAcik = p - durum.ledNokta.baz > 40;
+    return l.slice(0, 58).reduce((a, b) => a + b, 0) / 58; // en parlak %10
+  }
+
+  function ledOku() {
+    const n = durum.ledNokta, s = durum.istasyon;
+    if (!n) return;
+    if (s) Object.assign(n, ledKonum(s, n.u, n.v), { boy: s.boy, beyaz: ledKonum(s, 0, -0.58) });
+    if (!n.boy) return;
+    const kenar = Math.max(10, n.boy * 0.55);
+    // Robot LED'in önünden geçerken son durum korunur
+    if (durum.robot && mesafe(durum.robot, n) < durum.robot.boy * 0.8) return;
+    const p = parlaklik(n, kenar);
+    const ref = parlaklik(n.beyaz, Math.max(4, n.boy * 0.12)); // etiketin beyaz kenarı: ortam ışığı ölçüsü
+    if (n.baz === null) { n.baz = p; n.refBaz = ref; }
+    const acik = (p - n.baz) - (ref - n.refBaz) > 40;
+    durum.ledSayac = acik === durum.ledAcik ? 0 : durum.ledSayac + 1;
+    if (durum.ledSayac >= 3) { durum.ledAcik = acik; durum.ledSayac = 0; } // tek karelik parlamaya kanma
   }
 
   /* ---------------- Test akışı ---------------- */
@@ -273,6 +312,7 @@
       { ad: 'Robot görünüyor', tamam: Boolean(durum.robot), soz: 'Robotu kadraja al' },
     ];
     if (durum.gorev === 'sarj' || durum.gorev === 'tam') {
+      liste.push({ ad: 'İstasyon görünüyor', tamam: Boolean(durum.istasyon), soz: 'İstasyon etiketini kadraja al' });
       liste.push({ ad: 'İstasyon LED’i seçildi', tamam: Boolean(durum.ledNokta), soz: 'Görüntüde sönük istasyon LED’ine dokun' });
     }
     if (durum.gorev === 'tam') liste.push({ ad: 'Kutu görünüyor', tamam: Boolean(durum.kutu), soz: 'İlaç kutusunu robota koy' });
@@ -483,10 +523,13 @@
     $('hareket').hidden = !t;
     $('demoRozet').hidden = !durum.demo;
 
+    eldivenGuncelle();
+    cizelgeGuncelle();
+
     if (!t) {
       $('olcu').hidden = true;
-      $('talimat').textContent = durum.demo ? 'Demo hazır' : (eksik ? eksik.soz : 'Hazır. Testi başlat');
-      $('btnBaslat').textContent = eksik && eksik.dugme ? eksik.dugme : 'Testi başlat';
+      $('talimat').textContent = durum.demo ? Demo.adimAdi() : (eksik ? eksik.soz : 'Hazır. Testi başlat');
+      $('btnBaslat').textContent = durum.demo ? 'Baştan oynat' : (eksik && eksik.dugme ? eksik.dugme : 'Testi başlat');
       $('btnBaslat').disabled = Boolean(eksik && !eksik.dugme);
       return;
     }
@@ -518,6 +561,41 @@
     if ($('talimat').textContent !== soz) $('talimat').textContent = soz;
   }
 
+  const KOMUT = { FORWARD: ['İleri', 'El öne eğik'], BACKWARD: ['Geri', 'El arkaya eğik'], LEFT: ['Sola dön', 'El sola yatık'], RIGHT: ['Sağa dön', 'El sağa yatık'] };
+  function eldivenGuncelle() {
+    const d = durum.veri;
+    const goster = durum.demo || (bagliMi() && Boolean(d.gon));
+    $('eldiven').hidden = !goster;
+    if (!goster) return;
+    const otomatik = Boolean(d.home);
+    const komut = !otomatik && KOMUT[d.gcmd] ? d.gcmd : 'STOP';
+    const [ad, soz] = otomatik ? ['Otomatik', 'Robot istasyonu kendisi arıyor'] : (KOMUT[komut] || ['Dur', 'El düz']);
+    $('eKomut').textContent = ad;
+    $('eSoz').textContent = soz;
+    const one = { FORWARD: 45, BACKWARD: -45 }[komut] || 0;
+    const yan = { LEFT: -40, RIGHT: 40 }[komut] || 0;
+    $('eEl').style.transform = `rotateX(${one}deg) rotateZ(${yan}deg)`;
+    document.querySelectorAll('.oklar i').forEach((i) => i.classList.toggle('yanik', i.dataset.k === komut));
+  }
+
+  function cizelgeGuncelle() {
+    $('cizelge').hidden = !durum.demo;
+    if (!durum.demo) return;
+    const t = Demo.saat();
+    if (document.activeElement !== $('sar')) $('sar').value = t;
+    [...$('adimlar').children].forEach((b) => b.classList.toggle('simdi', t >= Number(b.dataset.bas) && t < Number(b.dataset.son)));
+  }
+
+  // Çubuğu kaydırınca ölçüm durur, o an incelenir
+  function demoSar(t) {
+    const test = durum.test;
+    durum.test = null;
+    if (test && test.kaydedici && test.kaydedici.state !== 'inactive') test.kaydedici.stop();
+    Demo.sar(t);
+    veriIsle(Demo.telemetri());
+    panelGuncelle();
+  }
+
   function sensorGuncelle() {
     if ($('sensor').hidden) return;
     const veriVar = bagliMi() || durum.demo;
@@ -545,7 +623,7 @@
   function cizim() {
     const c = katman.getContext('2d');
     const W = katman.width, H = katman.height;
-    c.clearRect(0, 0, W, H);
+    c.drawImage(kare, 0, 0, W, H);
     const olcek = W / (katman.clientWidth || W);
     const t = durum.test;
     if (t && t.gorev === 'yon' && t.ilk) {
@@ -571,9 +649,11 @@
       c.fillStyle = renk; c.fillRect(x, y, w, 15 * olcek);
       c.fillStyle = '#fff'; c.fillText(yazi, x + 4 * olcek, y + 11.5 * olcek);
     });
-    if (durum.ledNokta) {
+    if (durum.ledNokta && durum.ledNokta.boy) {
       c.strokeStyle = durum.ledAcik ? '#14be6e' : '#fff'; c.lineWidth = 2 * olcek;
-      c.beginPath(); c.arc(durum.ledNokta.x, durum.ledNokta.y, 14 * olcek, 0, 7); c.stroke();
+      c.beginPath(); c.arc(durum.ledNokta.x, durum.ledNokta.y, Math.max(10, durum.ledNokta.boy * 0.45), 0, 7); c.stroke();
+      c.fillStyle = c.strokeStyle; c.font = `600 ${10 * olcek}px system-ui, sans-serif`;
+      c.fillText(durum.ledAcik ? 'LED yanıyor' : 'LED sönük', durum.ledNokta.x - 26 * olcek, durum.ledNokta.y + durum.ledNokta.boy * 0.45 + 12 * olcek);
     }
   }
 
@@ -582,7 +662,6 @@
     if (!t || !t.tuval) return;
     const c = t.tuval.getContext('2d');
     const W = t.tuval.width, H = t.tuval.height;
-    c.drawImage(video, 0, 0, W, H);
     c.drawImage(katman, 0, 0, W, H);
     c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(0, 0, W, 36);
     c.fillStyle = '#fff'; c.font = '600 19px system-ui, sans-serif';
@@ -598,7 +677,7 @@
     $('anaBaglanti').classList.toggle('iyi', bag);
     if ($('ekranOlcum').hidden || !$('sonuc').hidden) return;
     if (durum.demo && simdi - sonDemo > 200) { sonDemo = simdi; veriIsle(Demo.telemetri()); }
-    if (durum.kamera && video.videoWidth && simdi - sonKare > 40) {
+    if (durum.kamera && video.videoWidth && simdi - sonKare > 30) {
       sonKare = simdi;
       // Katman kamerayla aynı orandadır, böylece etiketler tam üstüne çizilir
       const k = 1280 / Math.max(video.videoWidth, video.videoHeight);
@@ -608,8 +687,6 @@
         document.querySelector('.sahne').style.setProperty('--oran', `${w}/${h}`);
       }
       kareGonder();
-      ledOku();
-      cizim();
       kayitKaresi();
     }
     if (durum.test) testiIzle();
@@ -634,9 +711,21 @@
     durum.demo = true;
     goreveGir(gorev);
     const { stream, led } = await Demo.baslat(gorev);
-    await akisBagla(stream);
-    durum.ledNokta = gorev === 'sarj' || gorev === 'tam' ? { ...led, baz: null } : null;
+    $('sar').max = Demo.sure();
+    $('adimlar').replaceChildren(...Demo.adimlar().map((a) => {
+      const b = document.createElement('button');
+      b.style.flexGrow = a.sure;
+      b.className = a.tur;
+      b.title = a.ad;
+      b.setAttribute('aria-label', a.ad);
+      Object.assign(b.dataset, { bas: a.bas, son: a.bas + a.sure });
+      b.onclick = () => demoSar(a.bas + a.sure * 0.6);
+      return b;
+    }));
     katman.width = 1280; katman.height = 720;
+    await akisBagla(stream);
+    durum.ledNokta = null;
+    durum.ledBekleyen = gorev === 'sarj' || gorev === 'tam' ? led : null;
     document.querySelector('.sahne').style.setProperty('--oran', '1280/720');
   }
 
@@ -667,7 +756,9 @@
   });
   $('btnGeri').onclick = cik;
   $('btnGorevler').onclick = cik;
+  $('sar').oninput = () => demoSar(Number($('sar').value));
   $('btnBaslat').onclick = () => {
+    if (durum.demo) { demoBaslat(durum.gorev).then(() => setTimeout(testiBaslat, 900)); return; }
     const eksik = hazirlik().find((x) => !x.tamam);
     if (eksik) { if (eksik.eylem) eksik.eylem(); } else testiBaslat();
   };
@@ -693,7 +784,7 @@
     const x = (e.clientX - r.left - (r.width - katman.width * k) / 2) / k;
     const y = (e.clientY - r.top - (r.height - katman.height * k) / 2) / k;
     if (x < 0 || y < 0 || x > katman.width || y > katman.height) return;
-    durum.ledNokta = { x, y, baz: null };
+    ledSec({ x, y });
   });
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

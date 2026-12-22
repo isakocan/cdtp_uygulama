@@ -46,6 +46,19 @@ h1 { margin: 12px 0 0; font-size: 38px; line-height: 1.05; letter-spacing: -.03e
 .yon-ayar { display: flex; gap: 8px; flex-wrap: wrap; }
 .secim { border: 1px solid var(--cizgi); background: var(--yuzey); border-radius: 99px; padding: 8px 12px; font-size: 14px; }
 .talimat { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.015em; line-height: 1.2; text-wrap: balance; }
+.cizelge input { width: 100%; margin: 0; accent-color: var(--mavi); height: 28px; }
+.adimlar { display: flex; gap: 2px; }
+.adimlar button { flex-basis: 0; min-width: 0; height: 14px; padding: 0; border: 0; border-radius: 3px; background: #c3ced3; }
+.adimlar .ileri { background: #7d9cf6; } .adimlar .geri { background: #b794f4; } .adimlar .don { background: #f0b357; } .adimlar .oto { background: #5fc39a; }
+.adimlar button.simdi { outline: 2px solid var(--yazi); }
+.eldiven { display: flex; align-items: center; gap: 12px; background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 14px; padding: 8px 12px; flex: none; }
+.el-sahne { perspective: 180px; width: 46px; height: 46px; flex: none; }
+.el-sahne svg { width: 100%; height: 100%; fill: var(--mavi); transition: transform .25s; }
+.el-yazi { flex: 1; min-width: 0; } .el-yazi strong { display: block; font-size: 20px; line-height: 1.2; } .el-yazi span { display: block; color: var(--soluk); font-size: 13px; }
+.oklar { display: grid; grid-template: repeat(3, 17px) / repeat(3, 17px); gap: 2px; flex: none; }
+.oklar i { display: grid; place-items: center; font-style: normal; font-size: 12px; border-radius: 4px; background: var(--zemin); color: var(--soluk); }
+.oklar i.yanik { background: var(--mavi); color: #fff; }
+.oklar [data-k=FORWARD] { grid-area: 1 / 2; } .oklar [data-k=LEFT] { grid-area: 2 / 1; } .oklar [data-k=STOP] { grid-area: 2 / 2; } .oklar [data-k=RIGHT] { grid-area: 2 / 3; } .oklar [data-k=BACKWARD] { grid-area: 3 / 2; }
 .hazirlik { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--soluk); }
 .hazirlik li::before { content: '○ '; } .hazirlik li.tamam { color: var(--gecti); } .hazirlik li.tamam::before { content: '✓ '; }
 .olcu-sayi { display: flex; align-items: baseline; gap: 8px; }

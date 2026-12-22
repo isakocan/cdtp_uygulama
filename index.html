@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f3f6f7">
 <title>ÇDTP Robot Hakemi</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="stil.css?v=10">
+<link rel="stylesheet" href="stil.css?v=11">
 </head>
 <body>
 
@@ -29,7 +29,7 @@
   <div class="alt-satir">
     <button class="link" id="btnGecmis">Geçmiş sonuçlar</button>
     <button class="link" id="btnYardim">Nasıl kullanılır</button>
-    <span class="surum">v10</span>
+    <span class="surum">v11</span>
   </div>
 </section>
 
@@ -49,7 +49,16 @@
   </div>
 
   <div class="panel">
+    <div class="cizelge" id="cizelge" hidden>
+      <input type="range" id="sar" min="0" max="10" step="0.1" value="0" aria-label="Demo zamanı">
+      <div class="adimlar" id="adimlar"></div>
+    </div>
     <p class="talimat" id="talimat" aria-live="polite"></p>
+    <div class="eldiven" id="eldiven" hidden>
+      <div class="el-sahne"><svg id="eEl" viewBox="0 0 64 64" aria-hidden="true"><path d="M20 60V44L9 31c-3-4 2-8 6-5l7 7V10c0-5 7-5 7 0v18h2V6c0-5 7-5 7 0v22h2V9c0-5 7-5 7 0v21h2V17c0-5 7-5 7 0v27c0 10-6 16-14 16z"/></svg></div>
+      <div class="el-yazi"><strong id="eKomut">Dur</strong><span id="eSoz"></span></div>
+      <div class="oklar" aria-hidden="true"><i data-k="FORWARD">↑</i><i data-k="LEFT">↶</i><i data-k="STOP">■</i><i data-k="RIGHT">↷</i><i data-k="BACKWARD">↓</i></div>
+    </div>
     <ul class="hazirlik" id="hazirlik"></ul>
     <div class="sensor" id="sensor" hidden>
       <p id="sensorYok">Robota bağlanınca değerler burada görünür.</p>
@@ -93,11 +102,11 @@
 
 <dialog id="demoSec">
   <h3>Hangi görevi izleyelim?</h3>
-  <p>Robot ve istasyon çizimdir. Etiket okuma, ölçüm ve karar gerçek kamerayla aynı çalışır.</p>
+  <p>Oda, robot ve istasyon 3B çizimdir. Etiket okuma, ölçüm ve karar gerçek kamerayla aynı çalışır.</p>
   <button class="dugme ikincil" data-gorev="denge">Denge, 30 saniye</button>
-  <button class="dugme ikincil" data-gorev="yon">Yön, 12 saniye</button>
-  <button class="dugme ikincil" data-gorev="sarj">Şarj, 11 saniye</button>
-  <button class="dugme ikincil" data-gorev="tam">Tam görev, 21 saniye</button>
+  <button class="dugme ikincil" data-gorev="yon">Yön, 14 saniye</button>
+  <button class="dugme ikincil" data-gorev="sarj">Şarj, 18 saniye</button>
+  <button class="dugme ikincil" data-gorev="tam">Tam görev, 45 saniye</button>
   <form method="dialog"><button class="link">Kapat</button></form>
 </dialog>
 
@@ -118,7 +127,7 @@
     <li>Görevi seç. Ekrandaki büyük yazı sıradaki adımı söyler.</li>
     <li>Hazır olunca <b>Testi başlat</b>. Sonuç kendiliğinden çıkar.</li>
   </ol>
-  <p><a href="ArUco_A4_Baski.pdf">Etiketleri yazdır</a> (A4, %100 ölçek). Robota 0, ilaç kutusuna 1, istasyona 2.</p>
+  <p><a href="ArUco_A4_Baski.pdf">Etiketleri yazdır</a> (A4, %100 ölçek). Robota 0, ilaç kutusuna 1, istasyona 2. Robot dönünce okunsun diye 0 ve 1 etiketlerini dört yüze de yapıştır. LED, istasyonda etiketin yanında ve kameraya bakan yüzde olsun.</p>
   <p><a href="sim3d.html">3B parkur simülasyonu</a></p>
   <form method="dialog"><button class="link">Kapat</button></form>
 </dialog>
@@ -135,7 +144,7 @@
 <script src="vendor/aruco.js"></script>
 <script src="vendor/aruco_4x4_1000.js"></script>
 <script src="vendor/three.min.js"></script>
-<script src="demo.js?v=10"></script>
-<script src="uygulama.js?v=10"></script>
+<script src="demo.js?v=11"></script>
+<script src="uygulama.js?v=11"></script>
 </body>
 </html>
