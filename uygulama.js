@@ -106,7 +106,7 @@
 
   function isciBaslat() {
     if (isci) return;
-    isci = new Worker('algila_isci.js?v=9');
+    isci = new Worker('algila_isci.js?v=10');
     isci.onmessage = (e) => { isciMesgul = false; etiketleriIsle(e.data); };
     isci.onerror = () => { isciMesgul = false; };
   }
@@ -208,12 +208,13 @@
     while (t.iz.length > 2 && s - t.iz[0].s > 0.7) t.iz.shift();
     const once = t.iz[0];
     const dX = k.X - once.X;
-    const dZ = k.Z - once.Z;
+    // Derinlik, etiket boyundan hesaplanır ve gürültülüdür: küçük değişim yok sayılır
+    const dZ = Math.abs(k.Z - once.Z) > 0.1 ? k.Z - once.Z : 0;
     let hareket = 'Dik duruyor';
     if (t.dustu || Math.abs(durum.egim) > 14) hareket = 'Devrildi';
     else if (Math.abs(durum.egim) > 6) hareket = 'Toparlanıyor';
-    else if (Math.hypot(dX, dZ * 0.5) > 0.05) { // derinlik ölçümü daha gürültülü
-      if (Math.abs(dX) >= Math.abs(dZ) * 0.5) hareket = Math.sign(dX) === onIsaret() ? 'İleri gidiyor' : 'Geri gidiyor';
+    else if (Math.hypot(dX, dZ) > 0.05) {
+      if (Math.abs(dX) * 1.5 >= Math.abs(dZ)) hareket = Math.sign(dX) === onIsaret() ? 'İleri gidiyor' : 'Geri gidiyor';
       else hareket = (dZ < 0) === (onIsaret() > 0) ? 'Sağa gidiyor' : 'Sola gidiyor';
     } else if (Math.abs(rb.en - once.en) > 0.18 || ['LEFT', 'RIGHT'].includes(durum.veri.gcmd)) hareket = 'Dönüyor';
 
