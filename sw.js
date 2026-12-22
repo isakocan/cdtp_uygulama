@@ -1,6 +1,6 @@
 // Robotun Wi-Fi'sinde internet yokken de uygulama açılsın
-const ONBELLEK = 'cdtp-v6';
-const DOSYALAR = ['./', 'index.html', 'stil.css?v=6', 'uygulama.js?v=6', 'algila_isci.js?v=6', 'sim3d.js', 'manifest.json', 'ArUco_A4_Baski.pdf',
+const ONBELLEK = 'cdtp-v7';
+const DOSYALAR = ['./', 'index.html', 'stil.css?v=7', 'uygulama.js?v=7', 'algila_isci.js?v=7', 'sim3d.js', 'manifest.json', 'ArUco_A4_Baski.pdf',
   'vendor/cv.js', 'vendor/aruco.js', 'vendor/aruco_4x4_1000.js', 'vendor/three.min.js', 'vendor/OrbitControls.js'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();

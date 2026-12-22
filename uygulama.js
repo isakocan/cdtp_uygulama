@@ -232,6 +232,8 @@
     el('btnBasla').hidden = durum.testAktif;
     el('btnLedSec').hidden = !(durum.kaynak === 'kamera' && !durum.testAktif && (durum.gorev === 'sarj' || durum.gorev === 'butun'));
     el('gorevListe').hidden = durum.testAktif;
+    if (durum.testAktif) el('yonSecimi').hidden = true;
+    else el('yonSecimi').hidden = durum.gorev !== 'yon';
   }
 
   function telemetriIsle({ egim, pilYuzde, pilMv, sarjOluyor, dustu, istasyonda, sira }) {
@@ -266,143 +268,6 @@
       if (durum.dustu) durum.testteDustu = true;
       if (Math.abs(egim) >= 7.5) durum.durtmeGoruldu = true;
       else if (durum.durtmeGoruldu && Math.abs(egim) <= 3.5) durum.toparlanmaGoruldu = true;
-    }
-  }
-
-  // --- ArUco sözlüğü ve etiket üretimi ---
-  let arucoDictObj = null;
-  function arucoMatrisGetir(id) {
-    if (typeof AR === 'undefined' || !AR.DICTIONARIES || !AR.DICTIONARIES.ARUCO_4X4_1000) return null;
-    if (!arucoDictObj) arucoDictObj = new AR.Dictionary('ARUCO_4X4_1000');
-    const dict = AR.DICTIONARIES.ARUCO_4X4_1000;
-    const raw = dict.codeList[id];
-    if (raw === undefined) return null;
-    let bin = '';
-    if (Array.isArray(raw)) {
-      bin = arucoDictObj._bytes2bin(raw, dict.nBits);
-    } else if (typeof raw === 'number') {
-      bin = arucoDictObj._hex2bin(raw, dict.nBits);
-    } else {
-      bin = arucoDictObj._hex2bin(parseInt(raw, 16), dict.nBits);
-    }
-    const n = Math.sqrt(dict.nBits); // 4
-    const boyut = n + 2; // 6 (siyah çerçeve dahil)
-    const mat = [];
-    for (let r = 0; r < boyut; r++) {
-      const satir = [];
-      for (let c = 0; c < boyut; c++) {
-        if (r === 0 || c === 0 || r === boyut - 1 || c === boyut - 1) {
-          satir.push(0);
-        } else {
-          satir.push(bin[(r - 1) * n + (c - 1)] === '1' ? 1 : 0);
-        }
-      }
-      mat.push(satir);
-    }
-    return mat;
-  }
-
-  function arucoCiz(ctx, id, x, y, boyut, aci = 0) {
-    const mat = arucoMatrisGetir(id);
-    if (!mat) return;
-    const n = mat.length;
-    const dis = boyut * 1.18;
-    const hucre = boyut / n;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(aci);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-dis / 2, -dis / 2, dis, dis);
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        ctx.fillStyle = mat[r][c] ? '#ffffff' : '#111111';
-        ctx.fillRect(-boyut / 2 + c * hucre, -boyut / 2 + r * hucre, hucre + 0.5, hucre + 0.5);
-      }
-    }
-    ctx.restore();
-  }
-
-  function etiketModaliniDoldur() {
-    const grid = el('etiketGrid');
-    grid.innerHTML = '';
-    const tanimlar = [
-      { id: ID_ROBOT, ad: 'Robot gövdesi', aciklama: 'ID 0 — Arka veya üst yüz' },
-      { id: ID_KUTU, ad: 'İlaç kutusu', aciklama: 'ID 1 — Kutu üst yüzü' },
-      { id: ID_ISTASYON, ad: 'Şarj istasyonu', aciklama: 'ID 2 — Ön duvar' },
-    ];
-    tanimlar.forEach((t) => {
-      const kart = document.createElement('div');
-      kart.className = 'etiket-kart';
-      const cv = document.createElement('canvas');
-      cv.width = 240;
-      cv.height = 240;
-      const c = cv.getContext('2d');
-      c.fillStyle = '#ffffff';
-      c.fillRect(0, 0, 240, 240);
-      arucoCiz(c, t.id, 120, 120, 190, 0);
-      const b = document.createElement('strong');
-      b.textContent = t.ad;
-      const s = document.createElement('span');
-      s.textContent = t.aciklama;
-      kart.append(cv, b, s);
-      grid.appendChild(kart);
-    });
-  }
-
-  // --- Bluetooth (BLE) ---
-  async function bleBaglan() {
-    if (!navigator.bluetooth) {
-      el('baglantiNot').textContent = 'Bu tarayıcı Web Bluetooth desteklemiyor. Android Chrome kullan ya da Wi-Fi seç.';
-      return;
-    }
-    wifiKes();
-    simdenCik();
-    try {
-      el('baglantiNot').textContent = 'CDTP-Robot aranıyor...';
-      const dev = await navigator.bluetooth.requestDevice({
-        filters: [{ services: [BLE_SERVIS] }],
-        optionalServices: [BLE_SERVIS],
-      });
-      dev.addEventListener('gattserverdisconnected', () => {
-        if (durum.baglantiTipi === 'ble') {
-          durum.bagli = false;
-          el('baglantiNot').textContent = 'Bluetooth bağlantısı koptu.';
-          ustDurumGuncelle();
-        }
-      });
-      const srv = await dev.gatt.connect();
-      const service = await srv.getPrimaryService(BLE_SERVIS);
-      const kar = await service.getCharacteristic(BLE_TELEMETRI);
-      await kar.startNotifications();
-      kar.addEventListener('characteristicvaluechanged', (ev) => {
-        const dv = ev.target.value;
-        if (dv.byteLength < 10) return;
-        const sira = dv.getUint16(0, true);
-        const egim = dv.getInt16(2, true) / 100;
-        const pilMv = dv.getUint16(4, true);
-        const pilYuzde = dv.getUint8(6);
-        const bayrak = dv.getUint8(7);
-        telemetriIsle({
-          sira,
-          egim,
-          pilMv,
-          pilYuzde,
-          sarjOluyor: Boolean(bayrak & 0x01),
-          dustu: Boolean(bayrak & 0x02),
-          istasyonda: Boolean(bayrak & 0x04),
-        });
-      });
-      durum.bleDevice = dev;
-      durum.bleChar = kar;
-      durum.baglantiTipi = 'ble';
-      durum.bagli = true;
-      durum.paketKaybi = 0;
-      durum.sonSira = null;
-      el('baglantiNot').textContent = `${dev.name || 'CDTP-Robot'} bağlandı (Bluetooth 1 Hz).`;
-      donguyuBaslat();
-      ustDurumGuncelle();
-    } catch (hata) {
-      el('baglantiNot').textContent = `Bluetooth bağlanamadı: ${hata.message || 'iptal edildi'}.`;
     }
   }
 
@@ -523,8 +388,7 @@
   }
 
   function wifiBaglan() {
-    if (durum.bleDevice && durum.bleDevice.gatt.connected) durum.bleDevice.gatt.disconnect();
-    wifiKes();
+        wifiKes();
     simdenCik();
     durum.wifiUrl = el('wifiUrl').value.trim() || 'http://192.168.4.1';
     durum.baglantiTipi = 'wifi';
@@ -586,8 +450,7 @@
 
   function simulasyonBaslat() {
     simDurdur();
-    if (durum.bleDevice && durum.bleDevice.gatt.connected) durum.bleDevice.gatt.disconnect();
-    wifiKes();
+        wifiKes();
     if (!durum.sim3d && window.CDTP3DSim) {
       durum.sim3d = window.CDTP3DSim.olustur(el('vizorKutu'));
     }
@@ -631,7 +494,7 @@
 
   function isciBaslat() {
     if (durum.isci) return;
-    durum.isci = new Worker('algila_isci.js?v=6');
+    durum.isci = new Worker('algila_isci.js?v=7');
     durum.isci.onmessage = (e) => { durum.isciMesgul = false; etiketleriIsle(e.data); };
     durum.isci.onerror = () => {
       durum.isciMesgul = false;
@@ -2046,15 +1909,14 @@
   function olaylariBagla() {
     el('btnBosKamera').addEventListener('click', kameraAc);
     el('btnKamera').addEventListener('click', kameraAc);
-    el('btnBosSim').addEventListener('click', simulasyonBaslat);
     el('btnSim').addEventListener('click', simulasyonBaslat);
 
-    el('btnBle').addEventListener('click', bleBaglan);
     const menu = el('menuDialog');
     el('btnWifi').addEventListener('click', () => { wifiBaglan(); menu.close(); });
-    ['btnMenu', 'btnBaglanti', 'btnBosBaglan'].forEach((id) => el(id).addEventListener('click', () => menu.showModal()));
+    ['btnMenu', 'btnBaglanti'].forEach((id) => el(id).addEventListener('click', () => menu.showModal()));
+    el('btnBosBaglan').addEventListener('click', wifiBaglan);
     el('btnMenuKapat').addEventListener('click', () => menu.close());
-    ['btnKamera', 'btnSim', 'btnKalib', 'btnBle', 'btnWifiBaglan'].forEach((id) => el(id).addEventListener('click', () => menu.close()));
+    ['btnKamera', 'btnSim', 'btnWifiBaglan'].forEach((id) => el(id).addEventListener('click', () => menu.close()));
     el('btnSensor').addEventListener('click', () => { el('sensorPanel').hidden = !el('sensorPanel').hidden; });
     el('btnSonucKapat').addEventListener('click', () => { el('sonucKart').hidden = true; });
     el('onYonu').value = localStorage.getItem('cdtp_on_yonu') || 'sag';
@@ -2099,13 +1961,6 @@
       });
     });
 
-    el('btnKalib').addEventListener('click', () => {
-      if (durum.kaynak !== 'kamera') return;
-      durum.kalibModu = 'kalib1';
-      durum.kalibNokta1 = null;
-      ipucuGoster('Yerdeki 1 m şeridin ilk ucuna dokun');
-    });
-
     el('btnLedSec').addEventListener('click', () => {
       if (!durum.kaynak) return;
       durum.kalibModu = 'led';
@@ -2113,20 +1968,7 @@
       ipucuGoster('İstasyondaki sönük şarj LED’ine dokun');
     });
 
-    el('etiketMm').addEventListener('change', (e) => {
-      const v = Math.max(20, Math.min(200, Number(e.target.value) || 60));
-      durum.etiketMm = v;
-      durum.pikselBasinaMetre = null;
-      el('ayarDurum').textContent = `Otomatik (${v} mm etiket)`;
-    });
-
     el('sahne').addEventListener('pointerdown', sahneyeDokun);
-
-    el('btnEtiketModal').addEventListener('click', () => {
-      etiketModaliniDoldur();
-      el('etiketDialog').showModal();
-    });
-    el('btnModalKapat').addEventListener('click', () => el('etiketDialog').close());
 
     el('simHizGrup').querySelectorAll('.hap').forEach((btn) => {
       btn.addEventListener('click', () => {
