@@ -102,3 +102,14 @@ dialog input { width: 100%; padding: 10px; border: 1px solid var(--cizgi); borde
   .talimat { font-size: 19px; } .olcu-sayi strong { font-size: 38px; } .dugme { padding: 12px; }
   .ana h1 { font-size: 30px; }
 }
+
+/* Sürüş testi */
+.t-komut { margin: 4px 0 0; font-size: 44px; line-height: 1.1; font-weight: 750; text-align: center; white-space: nowrap; }
+.t-komut.soluk { color: var(--soluk); font-size: 28px; line-height: 1.73; }
+.t-durum { margin: 0 0 16px; text-align: center; color: var(--soluk); font-variant-numeric: tabular-nums; }
+.t-pad { display: grid; grid-template: "a ust b" 72px "sol c sag" 72px "d alt e" 72px / 1fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.t-pad button { border: 1px solid var(--cizgi); background: var(--yuzey); border-radius: 16px; font-size: 18px; font-weight: 650; touch-action: none; user-select: none; }
+.t-pad button:active { background: var(--mavi); color: #fff; }
+.t-pad .ust { grid-area: ust; } .t-pad .sol { grid-area: sol; } .t-pad .sag { grid-area: sag; } .t-pad .alt { grid-area: alt; }
+.t-motor { display: flex; gap: 8px; margin-bottom: 12px; }
+.t-motor .dugme { font-size: 17px; font-weight: 650; }

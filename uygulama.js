@@ -212,11 +212,11 @@
   function robotOlc(t, rb) {
     const s = (rb.sonMs - t.baslangicMs) / 1000;
     if (s < 0) return;
-    t.pencere.push({ X: rb.X, Z: rb.Z });
+    t.pencere.push({ X: rb.X, Z: rb.Z, en: rb.en });
     if (t.pencere.length > 5) t.pencere.shift();
-    const k = { X: ortanca(t.pencere.map((q) => q.X)), Z: ortanca(t.pencere.map((q) => q.Z)) };
-    t.iz.push({ s, ...k, en: rb.en });
-    while (t.iz.length > 2 && s - t.iz[0].s > 0.7) t.iz.shift();
+    const k = { X: ortanca(t.pencere.map((q) => q.X)), Z: ortanca(t.pencere.map((q) => q.Z)), en: ortanca(t.pencere.map((q) => q.en)) };
+    t.iz.push({ s, ...k });
+    while (t.iz.length > 2 && s - t.iz[0].s > 1.5) t.iz.shift(); // robot saniyede 6 cm gider, kısa pencerede duruyor sanılır
     const once = t.iz[0];
     const dX = k.X - once.X;
     // Derinlik, etiket boyundan hesaplanır ve gürültülüdür: küçük değişim yok sayılır
@@ -225,10 +225,10 @@
     if (t.dustu || Math.abs(durum.egim) > 14) hareket = 'Devrildi';
     else if (Math.abs(durum.egim) > 6) hareket = 'Toparlanıyor';
     else if (['LEFT', 'RIGHT'].includes(durum.veri.gcmd)) hareket = 'Dönüyor';
-    else if (Math.hypot(dX, dZ) > 0.05) {
+    else if (Math.hypot(dX, dZ) > 0.07) {
       if (Math.abs(dX) * 1.5 >= Math.abs(dZ)) hareket = Math.sign(dX) === onIsaret() ? 'İleri gidiyor' : 'Geri gidiyor';
       else hareket = (dZ < 0) === (onIsaret() > 0) ? 'Sağa gidiyor' : 'Sola gidiyor';
-    } else if (Math.abs(rb.en - once.en) > 0.18) hareket = 'Dönüyor';
+    } else if (Math.abs(k.en - once.en) > 0.18) hareket = 'Dönüyor';
 
     const yuruyor = hareket.endsWith('gidiyor');
     if (yuruyor) {
@@ -621,7 +621,6 @@
     $('sEgim').textContent = `${bicim(durum.egim)}°`;
     $('sSarj').textContent = sarjVar() ? 'var' : 'yok';
     $('sPil').textContent = Number(d.bat) >= 0 && d.bat !== undefined ? `%${d.bat}` : '–';
-    $('sIr').textContent = typeof d.ir === 'string' ? `${d.ir[0] === '0' ? 'görüyor' : 'yok'} / ${d.ir[1] === '0' ? 'görüyor' : 'yok'}` : '–';
     $('sPwm').textContent = `${d.pwml ?? '–'} / ${d.pwmr ?? '–'}`;
     $('sEldiven').textContent = d.gon ? komut : 'bağlı değil';
     const p = durum.paketler;

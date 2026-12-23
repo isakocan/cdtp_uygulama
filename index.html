@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f3f6f7">
 <title>ÇDTP Robot Hakemi</title>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="stil.css?v=12">
+<link rel="stylesheet" href="stil.css?v=13">
 </head>
 <body>
 
@@ -29,7 +29,8 @@
   <div class="alt-satir">
     <button class="link" id="btnGecmis">Geçmiş sonuçlar</button>
     <button class="link" id="btnYardim">Nasıl kullanılır</button>
-    <span class="surum">v12</span>
+    <button class="link" id="btnTest">Test</button>
+    <span class="surum">v14</span>
   </div>
 </section>
 
@@ -68,7 +69,6 @@
         <dt>Eğim</dt><dd id="sEgim">–</dd>
         <dt>Şarj</dt><dd id="sSarj">–</dd>
         <dt>Pil</dt><dd id="sPil">–</dd>
-        <dt>IR sol / sağ</dt><dd id="sIr">–</dd>
         <dt>Motor sol / sağ</dt><dd id="sPwm">–</dd>
         <dt>Eldiven</dt><dd id="sEldiven">–</dd>
         <dt>Veri hızı</dt><dd id="sHz">–</dd>
@@ -120,6 +120,21 @@
   <form method="dialog"><button class="link">Kapat</button></form>
 </dialog>
 
+<dialog id="testDialog">
+  <h3>Sürüş testi</h3>
+  <p class="t-komut" id="tKomut">–</p>
+  <p class="t-durum" id="tDurum"></p>
+  <div class="t-pad">
+    <button data-sur="w" class="ust">İleri</button>
+    <button data-sur="a" class="sol">Sol</button>
+    <button data-sur="d" class="sag">Sağ</button>
+    <button data-sur="s" class="alt">Geri</button>
+  </div>
+  <div class="t-motor"><button class="dugme ikincil" id="tAc">Motoru aç</button><button class="dugme dur" id="tKapat">Motoru kapat</button></div>
+  <button class="secim" id="tEldiven">Eldiven açık</button>
+  <form method="dialog"><button class="link">Kapat</button></form>
+</dialog>
+
 <dialog id="yardimDialog">
   <h3>Nasıl kullanılır</h3>
   <ol>
@@ -148,6 +163,7 @@
 <script src="vendor/OrbitControls.js"></script>
 <script src="eldiven3d.js?v=12"></script>
 <script src="demo.js?v=12"></script>
-<script src="uygulama.js?v=12"></script>
+<script src="uygulama.js?v=14"></script>
+<script src="test.js?v=13"></script>
 </body>
 </html>
