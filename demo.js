@@ -18,12 +18,12 @@ window.Demo = (() => {
   const SENARYO = {
     denge: { x: 0, adim: [['dur', 12, 'Dik duruyor'], ['it', 6, 'Hafifçe itildi, toparlanıyor'], ['dur', 14, 'Dik duruyor']] },
     yon: { x: -0.55, adim: [['dur', 2, 'Başlangıçta dengede'], ['ileri', 6, 'Eldiven ileri', 0.98], ['dur', 6, 'Eldiven düz, robot duruyor']] },
-    sarj: { x: -0.4, adim: [['dur', 1.5, 'Dengede'], ['ileri', 5, 'Eldiven ileri, istasyona gidiyor', 0.8], ['ara', 3.5, 'IR ile istasyonu arıyor'], ['yanas', 2.5, 'İstasyona yanaşıyor', 0.14], ['sarj', 6, 'İstasyonda, LED yanıyor']] },
+    sarj: { x: -0.4, adim: [['dur', 1.5, 'Dengede'], ['ileri', 5, 'Eldiven ileri, istasyona gidiyor', 0.8], ['ara', 3.5, 'İstasyonu arıyor'], ['yanas', 2.5, 'İstasyona yanaşıyor', 0.14], ['sarj', 6, 'İstasyonda, LED yanıyor']] },
     tam: { x: -0.55, adim: [
       ['dur', 3, 'Kutuyla dengede'], ['ileri', 4, 'İleri', 0.4], ['dur', 1, 'Dur'], ['sag', 1.6, 'Sağa 90° dönüyor'], ['ileri', 2, 'İleri, engelin yanından', 0.22], ['sol', 1.6, 'Sola 90° dönüyor'],
       ['ileri', 3.5, 'İleri, hastaya gidiyor', 0.35], ['dur', 6, 'Hedefte 5 saniye bekliyor'], ['geri', 2, 'Geri çekiliyor', 0.12], ['dur', 0.6, 'Dur'],
       ['sol', 1.6, 'Sola 90° dönüyor'], ['ileri', 2, 'İleri', 0.22], ['sag', 1.6, 'Sağa 90° dönüyor'], ['ileri', 3, 'İleri, istasyona', 0.3],
-      ['ara', 3.5, 'IR ile istasyonu arıyor'], ['yanas', 2, 'İstasyona yanaşıyor', 0.11], ['sarj', 6, 'İstasyonda, LED yanıyor']] },
+      ['ara', 3.5, 'İstasyonu arıyor'], ['yanas', 2, 'İstasyona yanaşıyor', 0.11], ['sarj', 6, 'İstasyonda, LED yanıyor']] },
   };
   const TUR = { ileri: 'ileri', geri: 'geri', sag: 'don', sol: 'don', ara: 'oto', yanas: 'oto', sarj: 'oto' };
 

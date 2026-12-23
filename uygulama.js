@@ -262,6 +262,17 @@
     }
     return 0;
   }
+  // İstasyona gidiş bölümü: şarj görevinin tamamı, tam görevde hedefte bekledikten sonra istasyona 35 cm kalınca başlar
+  function istasyonBolumu() {
+    if (durum.gorev === 'sarj') return true;
+    const t = durum.test;
+    if (!t || t.gorev !== 'tam') return false;
+    if (!t.istasyonBolumu && t.hedefBekledi && durum.robot && durum.istasyon) {
+      t.istasyonBolumu = mesafe(durum.robot, durum.istasyon) / durum.robot.boy * ETIKET_M[0] < 0.35;
+    }
+    return Boolean(t.istasyonBolumu);
+  }
+  const eldivenKomutu = () => (istasyonBolumu() || !KOMUT[durum.veri.gcmd] ? 'STOP' : durum.veri.gcmd);
   const istasyonda = () => durum.robot && durum.istasyon && mesafe(durum.robot, durum.istasyon) < durum.robot.boy * 4.5;
 
   // LED'in yeri istasyon etiketine göre tutulur: istasyon ya da telefon kayarsa okuma noktası da kayar
@@ -345,10 +356,12 @@
     else robotFetch('/api/cmd?c=pk0', 1500).then(() => { t.pkSifir = true; }).catch(() => {});
     try {
       t.tuval = document.createElement('canvas');
-      t.tuval.width = katman.width;
-      t.tuval.height = katman.height;
-      const tur = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
-      t.kaydedici = new MediaRecorder(t.tuval.captureStream(25), { mimeType: tur });
+      t.tuval.width = katman.width + KAYIT_PANEL;
+      t.tuval.height = Math.max(720, katman.height);
+      kayitKaresi(t);
+      const tur = ['video/mp4;codecs=avc1.640028', 'video/webm;codecs=vp9', 'video/webm'].find((x) => MediaRecorder.isTypeSupported(x));
+      t.videoTuru = tur.split(';')[0];
+      t.kaydedici = new MediaRecorder(t.tuval.captureStream(25), { mimeType: tur, videoBitsPerSecond: 6e6 });
       t.kaydedici.ondataavailable = (e) => { if (e.data.size) t.parcalar.push(e.data); };
       t.kaydedici.start();
     } catch (_) { t.kaydedici = null; }
@@ -435,13 +448,16 @@
 
     let videoOzet = null;
     if (t.kaydedici && t.kaydedici.state !== 'inactive') {
+      // Videonun sonunda sonuç 3 saniye görünür
+      const son = { liste, gecti };
+      for (let i = 0; i < 30; i++) { kayitKaresi(t, son); await new Promise((r) => setTimeout(r, 100)); }
       await new Promise((r) => { t.kaydedici.onstop = r; t.kaydedici.stop(); });
       if (t.parcalar.length) {
-        const blob = new Blob(t.parcalar, { type: 'video/webm' });
+        const blob = new Blob(t.parcalar, { type: t.videoTuru });
         videoOzet = await ozetle(await blob.arrayBuffer());
         if (videoUrl) URL.revokeObjectURL(videoUrl);
         videoUrl = URL.createObjectURL(blob);
-        Object.assign($('videoIndir'), { href: videoUrl, download: `hakem_${GOREV[t.gorev].kayit}_${Date.now()}.webm`, hidden: false });
+        Object.assign($('videoIndir'), { href: videoUrl, download: `hakem_${GOREV[t.gorev].kayit}_${Date.now()}.${t.videoTuru.slice(6)}`, hidden: false });
       }
     }
     if (t.demo) return;
@@ -559,12 +575,13 @@
     } else if (g === 'sarj') {
       const bekleme = t.sarjSure !== null ? t.sarjSure : (istasyonda() ? t.sure - varisAni(t) : null);
       if (t.sarjSure !== null) soz = 'Şarj başladı';
-      else soz = bekleme !== null ? 'Kıpırdatma, şarj bekleniyor' : 'İstasyona sür';
+      else soz = bekleme !== null ? 'Şarj bekleniyor' : 'İstasyona gidiyor';
       cetvel(bekleme || 0, 10, 0, 5, 'vardı', '10 s', bekleme === null ? '–' : bicim(bekleme), 'saniye, en çok 5 olmalı');
     } else {
-      const durdu = t.yol >= 0.3 && t.sure - t.sonHareket > 1 && !istasyonda();
+      const durdu = !KOMUT[durum.veri.gcmd] && t.yol >= 0.3 && t.sure - t.sonHareket > 1 && !istasyonda();
       if (t.sarjSure !== null) soz = 'Şarj başladı';
-      else if (istasyonda()) soz = 'Kıpırdatma, şarj bekleniyor';
+      else if (istasyonda()) soz = 'Şarj bekleniyor';
+      else if (istasyonBolumu()) soz = 'İstasyona gidiyor';
       else if (t.hedefBekledi) soz = 'Şimdi istasyona sür';
       else if (durdu) soz = t.sure - t.sonHareket >= 5 ? 'Tamam, istasyona sür' : `Bekle: ${Math.ceil(5 - (t.sure - t.sonHareket))} saniye`;
       else soz = 'Kutuyla hedefe sür';
@@ -582,7 +599,7 @@
     $('eldiven').hidden = !goster;
     if (!goster) return;
     const otomatik = Boolean(d.home);
-    const komut = !otomatik && KOMUT[d.gcmd] ? d.gcmd : 'STOP';
+    const komut = otomatik ? 'STOP' : eldivenKomutu();
     const [ad, soz] = otomatik ? ['Otomatik', 'Robot istasyonu kendisi arıyor'] : (KOMUT[komut] || ['Dur', 'El düz']);
     $('eKomut').textContent = ad;
     $('eSoz').textContent = soz;
@@ -617,7 +634,7 @@
     $('grafik').hidden = !veriVar;
     $('sensor').querySelector('dl').hidden = !veriVar;
     const d = durum.veri;
-    const komut = { FORWARD: 'ileri', BACKWARD: 'geri', LEFT: 'sola', RIGHT: 'sağa' }[d.gcmd] || 'dur';
+    const komut = { FORWARD: 'ileri', BACKWARD: 'geri', LEFT: 'sola', RIGHT: 'sağa' }[eldivenKomutu()] || 'dur';
     $('sEgim').textContent = `${bicim(durum.egim)}°`;
     $('sSarj').textContent = sarjVar() ? 'var' : 'yok';
     $('sPil').textContent = Number(d.bat) >= 0 && d.bat !== undefined ? `%${d.bat}` : '–';
@@ -675,15 +692,64 @@
     }
   }
 
-  function kayitKaresi() {
-    const t = durum.test;
+  /* Videoya uygulama ekranı kaydedilir: solda kamera, sağda ölçüm paneli */
+  const KAYIT_PANEL = 336; // toplam genişlik 16'nın katı kalsın, telefonun kodlayıcısı öyle ister
+  function kayitKaresi(t = durum.test, son = null) {
     if (!t || !t.tuval) return;
     const c = t.tuval.getContext('2d');
-    const W = t.tuval.width, H = t.tuval.height;
-    c.drawImage(katman, 0, 0, W, H);
-    c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(0, 0, W, 36);
-    c.fillStyle = '#fff'; c.font = '600 19px system-ui, sans-serif';
-    c.fillText(`${GOREV[t.gorev].ad}  ${bicim(t.sure)} s  eğim ${bicim(durum.egim)}°  şarj ${sarjVar() ? 'var' : 'yok'}  ${t.hareket}  yol ${bicim(t.yol, 2)} m  ${new Date().toLocaleString('tr-TR')}${t.demo ? '  DEMO' : ''}`, 10, 24, W - 20);
+    const W = t.tuval.width, H = t.tuval.height, sol = W - KAYIT_PANEL, x = sol + 20, en = KAYIT_PANEL - 40;
+    const yaz = (metin, px, py, boy, renk = '#122129', kalin = 400, hiza = 'left') => {
+      c.font = `${kalin} ${boy}px system-ui, sans-serif`; c.fillStyle = renk; c.textAlign = hiza;
+      c.fillText(metin, px, py, en);
+      c.textAlign = 'left';
+    };
+    const sar = (metin, py, boy, renk, kalin) => {
+      c.font = `${kalin} ${boy}px system-ui, sans-serif`;
+      let satir = '';
+      for (const k of metin.split(' ')) {
+        if (satir && c.measureText(`${satir} ${k}`).width > en) { yaz(satir, x, py, boy, renk, kalin); py += boy * 1.25; satir = k; } else satir = satir ? `${satir} ${k}` : k;
+      }
+      yaz(satir, x, py, boy, renk, kalin);
+      return py;
+    };
+    c.fillStyle = '#0f1a20'; c.fillRect(0, 0, sol, H);
+    if (!son || durum.kamera) c.drawImage(katman, 0, (H - katman.height) / 2);
+    c.fillStyle = '#f3f6f7'; c.fillRect(sol, 0, KAYIT_PANEL, H);
+    yaz(GOREV[t.gorev].ad, x, 44, 24, '#122129', 700);
+    if (t.demo) yaz('Demo', W - 20, 44, 16, '#5d6d75', 600, 'right');
+
+    if (son) {
+      yaz(son.gecti ? 'Geçti' : 'Kaldı', x, 122, 64, son.gecti ? '#08804f' : '#c9342a', 800);
+      let y = 172;
+      son.liste.forEach((o) => {
+        y = sar(`${o.tamam ? '✓' : '✕'} ${o.ad}`, y, 17, o.tamam ? '#122129' : '#c9342a', 500) + 24;
+        yaz(o.deger, x + 20, y, 17, '#5d6d75', 600);
+        y += 34;
+      });
+    } else {
+      sar($('talimat').textContent, 88, 25, '#122129', 700);
+      if (!$('eldiven').hidden) {
+        c.fillStyle = '#fff'; c.beginPath(); c.roundRect(x, 160, en, 120, 14); c.fill();
+        const el = $('eEl');
+        if (el.width) c.drawImage(el, x + 10, 170, 100 * Math.min(1.1, el.width / el.height), 100);
+        yaz($('eKomut').textContent, x + 130, 216, 24, '#122129', 700);
+        yaz($('eSoz').textContent, x + 130, 242, 16, '#5d6d75');
+      }
+      yaz($('sayi').textContent, x, 356, 60, '#122129', 750);
+      yaz($('birim').textContent, x, 384, 17, '#5d6d75');
+      const oran = (ad) => parseFloat($('hedef').style[ad]) / 100 || 0;
+      c.fillStyle = '#dfe6e9'; c.fillRect(x, 398, en, 14);
+      c.fillStyle = '#b9dccb'; c.fillRect(x + en * oran('left'), 398, en * oran('width'), 14);
+      c.fillStyle = '#1652f0'; c.fillRect(x, 402, en * (parseFloat($('dolu').style.width) / 100 || 0), 6);
+      [['Süre', `${bicim(t.sure)} s`], ['Eğim', `${bicim(durum.egim)}°`], ['Şarj', sarjVar() ? 'var' : 'yok'], ['Hareket', t.hareket], ['Yol', `${bicim(t.yol, 2)} m`]].forEach(([ad, deger], i) => {
+        yaz(ad, x, 452 + i * 29, 18, '#5d6d75');
+        yaz(deger, W - 20, 452 + i * 29, 18, '#122129', 600, 'right');
+      });
+      c.strokeStyle = '#1652f0'; c.lineWidth = 2; c.beginPath();
+      durum.egimIzi.forEach((e, i) => c[i ? 'lineTo' : 'moveTo'](x + (i / 89) * en, 636 - Math.max(-15, Math.min(15, e)) * 2));
+      c.stroke();
+    }
+    yaz(new Date().toLocaleString('tr-TR'), x, H - 20, 15, '#5d6d75');
   }
 
   let sonKare = 0, sonPanel = 0, sonDemo = 0;

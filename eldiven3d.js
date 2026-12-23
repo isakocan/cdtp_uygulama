@@ -4,7 +4,7 @@ window.Eldiven3D = (() => {
   let cizici, sahne, kamera, el, hedefX = 0, hedefZ = 0, donuyor = false;
 
   function kur(tuval) {
-    cizici = new THREE.WebGLRenderer({ canvas: tuval, antialias: true, alpha: true });
+    cizici = new THREE.WebGLRenderer({ canvas: tuval, antialias: true, preserveDrawingBuffer: true, alpha: true });
     cizici.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     cizici.setSize(tuval.clientWidth || 110, tuval.clientHeight || 96, false);
     sahne = new THREE.Scene();
